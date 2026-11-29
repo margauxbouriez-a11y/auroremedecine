@@ -1,10 +1,12 @@
 // ==UserScript==
 // @name         Carnet de révisions — erreurs EDN
 // @namespace    https://margauxbouriez-a11y.github.io/auroremedecine/
-// @version      1.4.0
-// @description  Sur EDN.fr : après chaque réponse, te demande si tu la mets dans ton carnet d'erreurs, avec un commentaire.
+// @version      1.5.0
+// @description  Sur EDN.fr et Hypocampus : après chaque réponse, te demande si tu la mets dans ton carnet d'erreurs, avec un commentaire.
 // @match        https://www.edn.fr/*
 // @match        https://edn.fr/*
+// @match        https://www.hypocampus.fr/*
+// @match        https://hypocampus.fr/*
 // @grant        GM.xmlHttpRequest
 // @grant        GM_xmlhttpRequest
 // @grant        GM.getValue
@@ -26,6 +28,8 @@
   const API = 'https://api-v2.edn.fr/api/';
   const CORR = (sid) => 'https://www.edn.fr/app/trainings/training/correction/' + sid;
   const POLL = 5000;
+  const HYPO = /(^|\.)hypocampus\.fr$/.test(location.hostname);
+  const NOM = HYPO ? 'Hypocampus' : 'EDN';
 
   /* ---------- stockage (gestionnaire de scripts, sinon localStorage) ---------- */
   const getV = async (k, d) => {
@@ -176,6 +180,101 @@
     };
   }
 
+  /* ---------- Hypocampus : la série en cours renvoie la dernière question corrigée (« lastAnswered ») ---------- */
+  function sessionHypo() {
+    const m = location.pathname.match(/^\/qs\/([^\/?#]+)/);
+    if (m) return decodeURIComponent(m[1]);
+    return new URLSearchParams(location.search).get('sessionId') || null;
+  }
+  function lireHypo(j, s) {
+    const q = j && j.lastAnswered;
+    if (!q || !q.id || !q.userAnswer) return null;
+    const ua = q.userAnswer;
+    const ids = new Set((ua.answerIds || []).map(String));
+    const props = (q.answers || []).map(a => ({ t: txt(a.text).slice(0, 300), ok: !!a.correct, pmz: !!a.mandatory, c: ids.has(String(a.id)) }));
+    const g = ua.points != null ? Number(ua.points) : null;
+    const mg = ua.maxPoints != null ? Number(ua.maxPoints) : (q.points != null ? Number(q.points) : null);
+    const tort = props.filter(p => p.c && !p.ok).map(p => 'coché à tort : ' + p.t);
+    const oubli = props.filter(p => !p.c && p.ok).map(p => 'oublié' + (p.pmz ? ' (indispensable)' : '') + ' : ' + p.t);
+    const faux = (g != null && mg != null) ? g < mg : (tort.length + oubli.length) > 0;
+    const pos = posDe(j, q.id);
+    const url = 'https://www.hypocampus.fr/qs/' + encodeURIComponent(s) + (pos != null ? '?pos=' + pos : '');
+    const titre = String(j.title || j.parentTitle || '');
+    const it = [...new Set((titre.match(/(?:^|[^\d])(\d{1,3})\s*\./g) || []).map(x => Number(x.replace(/\D/g, ''))).filter(n => n > 0 && n < 400))];
+    const rang = (q.questionTags || []).filter(t => t && t.questionTagCategoryId === 1 && /^[A-C]$/.test(t.name || '')).map(t => t.name)[0];
+    const enonce = [txt(q.questionGroupText), txt(q.text)].filter(Boolean).join(' — ');
+    const quand = q.repetitionPlan && q.repetitionPlan.answeredTimestampUTC ? new Date(q.repetitionPlan.answeredTimestampUTC * 1000) : new Date();
+    const ecrit = ua.answerText && !props.length ? 'Ta réponse : ' + txt(ua.answerText).slice(0, 300) : '';
+    return {
+      cle: 'hypo-' + q.id + '|' + url, faux,
+      erreur: {
+        qid: 'hypo-' + q.id, url, d: quand.toISOString().slice(0, 10), g, mg, it,
+        q: ((rang ? '[Rang ' + rang + '] ' : '') + enonce).slice(0, 700),
+        mine: tort.concat(oubli).join(' ; ') || ecrit || (faux ? 'Réponse incomplète.' : 'Bonne réponse.'),
+        good: props.filter(p => p.ok).map(p => p.t).join(' ; '),
+        why: txt(q.questionAnswer).slice(0, 1500)
+      }
+    };
+  }
+  const posDe = (j, id) => { for (const etape of (j.progress || [])) for (const gr of (etape.questionGroups || [])) for (const x of (gr.questions || [])) if (String(x.id) === String(id)) return x.position; return null; };
+  let hypoConnus = null, hypoSid = null;
+  async function hypoGet(s, pos) {
+    const t = localStorage.getItem('cortexio.accessToken');
+    if (!t) throw new Error('SESSION');
+    const r = await fetch('/api/hypo3/v1/qs/sessions/' + encodeURIComponent(s) + (pos != null ? '?pos=' + encodeURIComponent(pos) : ''), { headers: { Authorization: 'Bearer ' + t, Accept: 'application/json' } });
+    if (r.status === 401 || r.status === 403) throw new Error('SESSION');
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.json();
+  }
+  async function sonderHypo(manuel) {
+    if (!CFG.cle) return;
+    if (document.hidden && !manuel) return;
+    const s = sessionHypo();
+    if (s !== sid) { sid = s; attente = s ? 'En attente de ta première réponse corrigée…' : ''; if (!racine.querySelector('#com')) dessiner(); }
+    if (!s) { diag = 'page sans série Hypocampus'; if (manuel) { msg = 'Ouvre une série de questions Hypocampus.'; dessiner(); } return; }
+    const posUrl = new URLSearchParams(location.search).get('pos');
+    const trouves = [];
+    try {
+      const j = await hypoGet(s, posUrl);
+      const ids = (j.answeredQuestionIds || []).map(String);
+      diag = 'Hypocampus · ' + ids.length + ' réponse' + (ids.length > 1 ? 's' : '') + ' dans la série';
+      if (j.lastAnswered) trouves.push(lireHypo(j, s));
+      if (hypoSid !== s || !hypoConnus) {
+        /* première lecture de la série : on ne repropose pas tout l'historique */
+        hypoSid = s; hypoConnus = new Set(ids);
+      } else {
+        for (const id of ids) {
+          if (hypoConnus.has(id)) continue;
+          hypoConnus.add(id);
+          if (j.lastAnswered && String(j.lastAnswered.id) === id) continue;
+          const p = posDe(j, id); if (p == null) continue;
+          trouves.push(lireHypo(await hypoGet(s, p), s));
+        }
+      }
+      if (manuel && !trouves.some(Boolean) && ids.length) {
+        /* bouton « Lire cette question » : la question répondue la plus avancée dans la série */
+        const p = ids.map(id => posDe(j, id)).filter(x => x != null).sort((x, y) => y - x)[0];
+        if (p != null) trouves.push(lireHypo(await hypoGet(s, p), s));
+      }
+    } catch (e) {
+      const m = e.message === 'SESSION' ? 'Connecte-toi à Hypocampus pour que le panneau voie tes réponses.' : 'Hypocampus ne répond pas (' + e.message + ').';
+      if (attente !== m) { attente = m; dessiner(); }
+      return;
+    }
+    let ajout = 0;
+    for (const r of trouves) {
+      if (!r) continue;
+      if (manuel) { vus.delete(r.cle); decides.delete(r.cle); if (file.some(x => x.cle === r.cle)) continue; }
+      if (vus.has(r.cle) || decides.has(r.cle)) continue;
+      vus.add(r.cle);
+      if (!r.faux && !CFG.aussiJustes && !manuel) continue;
+      if (!manuel && !ajout) expirer();
+      file.push(r); ajout++;
+    }
+    if (ajout) { attente = ''; ouvert = true; if (file.length === ajout && !/sans réponse/.test(msg)) msg = ''; dessiner(); }
+    else if (manuel) { msg = file.length ? '' : 'Pas encore de question corrigée dans cette série.'; dessiner(); }
+  }
+
   /* ---------- état ---------- */
   const CFG = { cle: '', aussiJustes: true };
   let decides = new Set();      /* déjà au carnet ou refusées (n8n) + décisions locales */
@@ -233,6 +332,7 @@
   }
 
   function sonderEcran(manuel) {
+    if (HYPO) return;
     if (!CFG.cle) return;
     let r = null; try { r = lireEcran(); } catch (e) { r = null; diagEcran = 'écran : erreur ' + e.message; }
     if (manuel) {
@@ -250,6 +350,7 @@
   }
 
   async function sonder() {
+    if (HYPO) return sonderHypo(false);
     if (ecranActif) return; /* la lecture à l'écran suffit : pas d'API */
     const s = await sessionDeLaPage();
     if (s !== sid) { sid = s; attente = s ? 'En attente de ta première réponse corrigée…' : ''; if (!racine.querySelector('#com')) dessiner(); }
@@ -344,9 +445,9 @@
         <div><div class="k">Ton commentaire (facultatif)</div><textarea id="com" placeholder="Ex. piège classique : seuil à 1,5 g/L, pas 1 g/L">${esc(brouillon)}</textarea></div>
         <div class="row"><button class="b p" id="oui" ${occupe ? 'disabled' : ''}>Ajouter au carnet</button><button class="b" id="non" ${occupe ? 'disabled' : ''}>Non</button><button class="b" id="tard" ${occupe ? 'disabled' : ''}>Plus tard</button></div>`;
     } else {
-      corps = `<div class="meta">${esc(ecranActif ? 'Réponds à la question : je te la proposerai dès que la correction s\'affiche.' : attente || (sid ? 'Toutes tes réponses de cette série sont traitées. Réponds à la question suivante : je te la proposerai dès qu\'elle est corrigée.' : 'Ouvre une série de questions EDN : je te demanderai après chaque réponse si tu veux la garder dans ton carnet.'))}</div>
+      corps = `<div class="meta">${esc(ecranActif ? 'Réponds à la question : je te la proposerai dès que la correction s\'affiche.' : attente || (sid ? 'Toutes tes réponses de cette série sont traitées. Réponds à la question suivante : je te la proposerai dès qu\'elle est corrigée.' : 'Ouvre une série de questions ' + NOM + ' : je te demanderai après chaque réponse si tu veux la garder dans ton carnet.'))}</div>
         <div class="row"><button class="b" id="lire">Lire cette question</button></div>
-        <div class="meta" style="font-size:11px;opacity:.75">Diagnostic : ${esc(diagEcran)} · ${esc(diag || '…')}${sid ? ' · série ' + esc(sid.slice(0, 6)) + '…' : ''} · ${esc(location.pathname.slice(0, 60))}</div>`;
+        <div class="meta" style="font-size:11px;opacity:.75">Diagnostic : ${HYPO ? '' : esc(diagEcran) + ' · '}${esc(diag || '…')}${sid ? ' · série ' + esc(sid.slice(0, 6)) + '…' : ''} · ${esc(location.pathname.slice(0, 60))}</div>`;
     }
     racine.innerHTML = `<style>${CSS}</style><div class="card" role="dialog" aria-label="Carnet d'erreurs">
       <div class="hd"><h3>Carnet d'erreurs</h3>${CFG.cle && !reglages ? '<button class="lien" id="regl">Réglages</button>' : ''}<button class="x" id="fermer" title="Réduire">–</button></div>
@@ -356,7 +457,7 @@
     on('fermer', () => { ouvert = false; dessiner(); });
     on('regl', () => { reglages = true; dessiner(); });
     on('annul', () => { reglages = false; dessiner(); });
-    on('lire', () => { sonderEcran(true); });
+    on('lire', () => { if (HYPO) sonderHypo(true); else sonderEcran(true); });
     on('oui', () => decider('oui')); on('non', () => decider('non')); on('tard', () => decider('plustard'));
     on('enr', async () => {
       CFG.cle = racine.getElementById('cle').value.trim(); CFG.aussiJustes = racine.getElementById('justes').checked;
@@ -368,10 +469,10 @@
   (async function demarrer() {
     CFG.cle = await getV('cle', ''); CFG.aussiJustes = await getV('aussiJustes', true);
     if (CFG.cle) await chargerDecisions();
-    sid = await sessionDeLaPage(); if (!CFG.cle) ouvert = true;
+    sid = HYPO ? null : await sessionDeLaPage(); if (!CFG.cle) ouvert = true;
     dessiner(); sonder();
-    setInterval(sonder, POLL);
-    setInterval(() => sonderEcran(false), 1500);
+    setInterval(sonder, HYPO ? 2500 : POLL);
+    if (!HYPO) setInterval(() => sonderEcran(false), 1500);
     let derniere = location.href;
     setInterval(() => { if (location.href !== derniere) { derniere = location.href; sonder(); } }, 1000);
   })();
