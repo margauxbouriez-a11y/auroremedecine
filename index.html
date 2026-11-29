@@ -648,7 +648,7 @@ tr.gh .revb{width:auto;margin:0 0 0 10px;padding:3px 10px;font-size:.8rem;font-f
     <details class="fl-help edn-help" id="ednHelp"><summary>Choisir tes erreurs pendant tes QCM sur EDN (panneau à installer une fois)</summary>
       <p>Sur EDN.fr, un petit onglet « Carnet d'erreurs » te demande après chaque réponse si tu la mets dans ton carnet, avec un commentaire. Dès que tu l'utilises, la mise à jour automatique n'ajoute plus tes erreurs d'office : seules celles que tu choisis arrivent ici.</p>
       <ol>
-        <li><b>Safari</b> : installe l'app gratuite <b>Userscripts</b> (Mac App Store), puis active-la dans Safari → Réglages → Extensions et autorise-la sur edn.fr. <b>Chrome</b> : installe l'extension <b>Tampermonkey</b>.</li>
+        <li><b>Safari</b> : installe l'app gratuite <b>Userscripts</b> (Mac App Store), puis active-la dans Safari → Réglages → Extensions et autorise-la sur edn.fr et hypocampus.fr. <b>Chrome</b> : installe l'extension <b>Tampermonkey</b>.</li>
         <li>Ouvre <a href="edn-carnet.user.js" target="_blank" rel="noopener">le script du panneau</a> et choisis <b>Installer</b> dans Userscripts ou Tampermonkey.</li>
         <li>Va sur EDN.fr : au premier lancement, colle ta clé de carnet <span id="ednKey"></span>.</li>
       </ol>
@@ -1117,7 +1117,7 @@ $("cal").addEventListener("drop",e=>{const d=e.target.closest(".day");if(!d)retu
 function ecard(e,show){const it=(e.it||[]).map(n=>"item "+n).join(", ");
   if(e.meta)return `<div class="ecard"><div class="meta">${esc(e.meta)}</div><div class="q">${esc(e.q)}</div>${show?`${e.mine?`<div><div class="k">Ce que tu as fait</div><div class="mine">${esc(e.mine)}</div></div>`:""}${e.good?`<div><div class="k">Bonne réponse</div><div class="good">${esc(e.good)}</div></div>`:""}${e.why?`<div><div class="k">À retenir</div><div>${esc(e.why)}</div></div>`:""}`:'<div class="saved">Essaie de retrouver la bonne réponse, puis affiche la correction.</div>'}</div>`;
   return `<div class="ecard"><div class="meta">${esc(it)} · ${fmt(e.d)}${e.g!=null?` · note ${e.g}/${e.mg}`:""}${e.com?" · 💬":""}</div><div class="q">${esc(e.q)}</div>
-  ${show?`<div><div class="k">Ce que tu as fait</div><div class="mine">${esc(e.mine)}</div></div><div><div class="k">Bonnes réponses</div><div class="good">${esc(e.good)}</div></div>${e.why?`<div><div class="k">À retenir</div><div>${esc(e.why)}</div></div>`:""}${e.com?`<div><div class="k">Mon commentaire</div><div class="ecom">${esc(e.com)}</div></div>`:""}<a href="${esc(e.url)}" target="_blank" rel="noopener" class="saved">Voir la question et la correction sur EDN</a>`:'<div class="saved">Essaie de retrouver la bonne réponse, puis affiche la correction.</div>'}</div>`}
+  ${show?`<div><div class="k">Ce que tu as fait</div><div class="mine">${esc(e.mine)}</div></div><div><div class="k">Bonnes réponses</div><div class="good">${esc(e.good)}</div></div>${e.why?`<div><div class="k">À retenir</div><div>${esc(e.why)}</div></div>`:""}${e.com?`<div><div class="k">Mon commentaire</div><div class="ecom">${esc(e.com)}</div></div>`:""}<a href="${esc(e.url)}" target="_blank" rel="noopener" class="saved">Voir la question et la correction sur ${/hypocampus\.fr/.test(e.url||"")?"Hypocampus":"EDN"}</a>`:'<div class="saved">Essaie de retrouver la bonne réponse, puis affiche la correction.</div>'}</div>`}
 function pdfTxt(s){return String(s||"").replace(/β/g,"bêta").replace(/[→]/g,"->").replace(/[≤]/g,"<=").replace(/[≥]/g,">=").replace(/[µμ]/g,"u").replace(/[  ]/g," ")}
 async function errPdf(){
   const r=RV;if(!r||!r.list.length)return;
