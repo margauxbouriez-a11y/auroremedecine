@@ -218,6 +218,23 @@ tr.gh .revb{width:auto;margin:0 0 0 10px;padding:3px 10px;font-size:.8rem;font-f
 .score{font-family:var(--f-mono);font-size:.72rem;font-weight:600;border-radius:4px;padding:0 5px;border:0;flex:none;white-space:nowrap;line-height:1.5}
 .score.good{background:var(--done-soft);color:var(--done)}.score.ok{background:var(--mid-soft);color:var(--mid)}.score.low{background:var(--todo-soft);color:var(--todo)}.score.none{background:var(--line);color:var(--muted)}
 .scoreform{display:flex;flex-direction:column;gap:10px}
+.planf{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.planf label{display:flex;flex-direction:column;gap:4px}
+.planf input,.planf select,.planr input[type=date],.planr input[type=number]{border:1px solid var(--line);border-radius:8px;padding:6px 8px;background:var(--surface);color:var(--ink);font:inherit;min-width:0}
+.planf .full{grid-column:1/-1}
+.dows7{display:flex;gap:4px;flex-wrap:wrap}
+.dows7 label{display:inline-flex;align-items:center;justify-content:center;min-width:42px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;cursor:pointer;font-size:.84rem;font-weight:600;user-select:none}
+.dows7 input{position:absolute;opacity:0;pointer-events:none}
+.dows7 label.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+.planr{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:.88rem}
+.pchips{display:flex;gap:6px;flex-wrap:wrap}
+.pchip{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line);border-radius:999px;padding:3px 4px 3px 10px;font-size:.8rem;background:var(--bg)}
+.pchip button{border:0;background:none;color:var(--muted);font-size:.9rem;padding:0 4px}
+.planprev{border:1px solid var(--line);border-radius:8px;padding:10px;background:var(--bg);font-size:.86rem;display:flex;flex-direction:column;gap:6px}
+.planprev .warn{color:var(--todo,#d1495b);font-weight:600}
+.planprev ol{margin:0;padding-left:0;list-style:none;display:flex;flex-direction:column;gap:3px;max-height:26vh;overflow:auto}
+.planprev li{display:flex;gap:8px}.planprev li b{font-family:var(--f-mono);font-weight:600;min-width:7.5em;flex:none}
+.planprev li span{color:var(--muted);min-width:0}
 .scoreform input{border:1px solid var(--line);border-radius:8px;padding:9px 10px;background:var(--surface);color:var(--ink);font-family:var(--f-mono);font-size:1.1rem}
 .scoreform .row{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
 /* chrono / minuteur flottant */
@@ -561,6 +578,7 @@ tr.gh .revb{width:auto;margin:0 0 0 10px;padding:3px 10px;font-size:.8rem;font-f
         <button class="btn ghost" id="prev" aria-label="Mois précédent">←</button>
         <h2 id="month"></h2>
         <div style="display:flex;gap:6px">
+          <button class="btn" id="planBtn" title="Répartir automatiquement les items jusqu'à l'examen">Planning auto</button>
           <button class="btn" id="todayBtn">Aujourd'hui</button>
           <button class="btn ghost" id="next" aria-label="Mois suivant">→</button>
         </div>
@@ -629,6 +647,28 @@ tr.gh .revb{width:auto;margin:0 0 0 10px;padding:3px 10px;font-size:.8rem;font-f
     <select id="addSubj"></select>
     <div class="dlist" id="addList"></div>
     <div class="drow" style="justify-content:flex-end"><button class="btn" id="checkAll" type="button">Tout cocher</button><button class="btn primary" id="addSel" type="button">Ajouter la sélection</button></div>
+  </div>
+</div>
+<div class="picker" id="planDlg" hidden>
+  <div class="panel dayp">
+    <div class="lhead"><h2>Planning automatique</h2><button class="btn ghost" id="planClose" type="button">Fermer</button></div>
+    <p class="hint" style="margin:0">Indique ta date d'examen et tes jours de pause : chaque jour de travail reçoit sa part d'items, matière par matière, pour que tout soit revu avant l'examen.</p>
+    <div class="planf">
+      <label class="full"><span class="label">Examen</span><select id="plExam"></select></label>
+      <label><span class="label">Date de l'examen</span><input type="date" id="plDate" required></label>
+      <label><span class="label">Commencer le</span><input type="date" id="plStart"></label>
+    </div>
+    <div class="label">Jours de pause chaque semaine</div>
+    <div class="dows7" id="plDows"></div>
+    <div class="label">Pauses ponctuelles · vacances, week-end off</div>
+    <div class="planr"><span>du</span><input type="date" id="plFrom" aria-label="Début de la pause"><span>au</span><input type="date" id="plTo" aria-label="Fin de la pause (facultatif)"><button class="btn" id="plAdd" type="button">Ajouter</button></div>
+    <div class="pchips" id="plBreaks"></div>
+    <label class="planr"><input type="checkbox" id="plGarde"> Pas de révision les jours de garde</label>
+    <label class="planr"><input type="checkbox" id="plRepos"> ni le lendemain d'une garde de 24 h</label>
+    <div class="planr"><span>Garder libres les</span><input type="number" id="plMarge" min="0" max="30" style="width:4.5em" aria-label="Jours libres avant l'examen"><span>derniers jours avant l'examen (relecture)</span></div>
+    <label class="planf"><span class="label full">Items à planifier</span><select id="plScope" class="full"><option value="all">Tous les items de l'examen (un tour complet)</option><option value="left">Seulement ceux pas encore terminés (moins de 3 révisions)</option></select></label>
+    <div class="planprev" id="plPrev"></div>
+    <div class="drow" style="justify-content:space-between"><button class="btn" id="plClear" type="button">Effacer le planning auto</button><button class="btn primary" id="plGo" type="button">Créer le planning</button></div>
   </div>
 </div>
 <div class="picker" id="scoreDlg" hidden>
@@ -747,6 +787,7 @@ function migrate(){
   if(!Array.isArray(state.fiches))state.fiches=[];
   if(!Array.isArray(state.flash))state.flash=[];
   if(!Array.isArray(state.events))state.events=[];
+  if(!state.planif||typeof state.planif!=="object")state.planif={};
   for(const c of state.courses){
     if(!Array.isArray(c.subjects))c.subjects=c.subject?[c.subject]:[];
     c.subjects=dedupe(c.subjects);
@@ -802,7 +843,7 @@ function save(){
   if(!ref){$("saved").textContent=" · enregistré sur cet appareil";return}
   clearTimeout(saveTimer);$("saved").textContent=" · enregistrement…";
   saveTimer=setTimeout(async()=>{
-    try{await ref.set({courses:state.courses,sessions:state.sessions,lca:state.lca,events:state.events,fiches:state.fiches,flash:state.flash,imagerie:state.imagerie||{},errHide:state.errHide||{},updatedAt:new Date().toISOString()});if(!$("saved").textContent.includes("autre appareil"))$("saved").textContent=" · enregistré"}
+    try{await ref.set({courses:state.courses,sessions:state.sessions,lca:state.lca,events:state.events,fiches:state.fiches,flash:state.flash,imagerie:state.imagerie||{},errHide:state.errHide||{},planif:state.planif||{},updatedAt:new Date().toISOString()});if(!$("saved").textContent.includes("autre appareil"))$("saved").textContent=" · enregistré"}
     catch(e){$("saved").textContent=" · échec de l'enregistrement, réessaie"}
     finally{saveTimer=null}
   },800);
@@ -879,7 +920,7 @@ function render(){
   $("nDone").textContent=new Set(gd.flatMap(g=>g[1].map(x=>x.c.id))).size;
   $("todo").innerHTML=gt.length?gt.map(groupHtml).join(""):`<div class="empty">${cs.length?"Tous les items ont été commencés.":"Importe ton Excel pour remplir cette liste."}</div>`;
   $("done").innerHTML=gd.length?gd.map(groupHtml).join(""):`<div class="empty">Un item arrive ici après sa 3e ${mode==="qcm"?"série de QCM":"révision"}.</div>`;
-  renderCal();renderTable(cs);
+  renderCal();renderTable(cs);planLabel();
   $("armed").hidden=!armed;
   if(armed){const c=state.courses.find(c=>c.id===armed);$("armedName").textContent=c?label(c):""}
 }
@@ -1045,6 +1086,100 @@ $("disarm").onclick=()=>{armed=null;render()};
 $("prev").onclick=()=>{view.setMonth(view.getMonth()-1);renderCal()};
 $("next").onclick=()=>{view.setMonth(view.getMonth()+1);renderCal()};
 $("todayBtn").onclick=()=>{view=new Date();view.setDate(1);renderCal()};
+/* ---------- planning automatique : répartit les items jusqu'à la date d'examen ---------- */
+const DOWS7=["Lun","Mar","Mer","Jeu","Ven","Sam","Dim"];
+const addD=(k,n)=>{const d=new Date(k+"T12:00");d.setDate(d.getDate()+n);return iso(d)};
+let plEx="all";
+function plCfg(id){const c=(state.planif||{})[id]||{};return{date:c.date||"",start:c.start||"",dows:Array.isArray(c.dows)?c.dows:[6],breaks:Array.isArray(c.breaks)?c.breaks:[],garde:c.garde!==false,repos:!!c.repos,marge:c.marge!=null?c.marge:2,scope:c.scope||"all"}}
+function plRead(){return{date:$("plDate").value,start:$("plStart").value,dows:[...$("plDows").querySelectorAll("input:checked")].map(i=>+i.value),breaks:plCfg(plEx).breaks,garde:$("plGarde").checked,repos:$("plRepos").checked,marge:Math.max(0,Math.min(30,parseInt($("plMarge").value)||0)),scope:$("plScope").value}}
+function plStore(){if(!state.planif)state.planif={};state.planif[plEx]=plRead()}
+const plMine=s=>s.auto&&s.auto===plEx&&!s.done&&typeOf(s)===mode;
+function plCompute(cfg){
+  const start=cfg.start&&cfg.start>todayIso?cfg.start:todayIso;
+  if(!cfg.date)return{err:"Indique la date de l'examen."};
+  const last=addD(cfg.date,-1-cfg.marge);
+  if(last<start)return{err:"Il ne reste aucun jour de révision avant l'examen avec ces réglages."};
+  const gardes=new Set(),repos=new Set();
+  for(const v of state.events)if(v.kind==="garde"){gardes.add(v.date);if((v.dur||24)>=24)repos.add(addD(v.date,1))}
+  const inBreak=k=>cfg.breaks.some(b=>k>=b.from&&k<=(b.to||b.from));
+  const days=[];let rest=0;
+  for(let k=start;k<=last;k=addD(k,1)){
+    const dw=(new Date(k+"T12:00").getDay()+6)%7;
+    if(cfg.dows.includes(dw)||inBreak(k)||(cfg.garde&&gardes.has(k))||(cfg.repos&&repos.has(k))){rest++;continue}
+    days.push(k);
+  }
+  if(!days.length)return{err:"Tous les jours avant l'examen sont des jours de pause."};
+  const keep=state.sessions.filter(s=>!plMine(s));
+  const planned=new Set(keep.filter(s=>!s.done&&typeOf(s)===mode&&s.date>=start&&s.date<cfg.date).map(s=>s.courseId));
+  const e=examOf(plEx);
+  const rank=c=>{if(!e)return subjects().indexOf(c.subjects[0]);const r=c.subjects.map(m=>e.subjects.indexOf(norm(m))).filter(i=>i>=0);return r.length?Math.min(...r):99};
+  let items=state.courses.filter(c=>inExam(c,plEx));const tot=items.length;
+  if(cfg.scope==="left")items=items.filter(c=>stats(c).st!=="done");
+  const already=items.filter(c=>planned.has(c.id)).length;
+  items=items.filter(c=>!planned.has(c.id)).sort((a,b)=>rank(a)-rank(b)||String(a.subjects[0]||"").localeCompare(String(b.subjects[0]||""),"fr")||firstNum(a.item)-firstNum(b.item)||a.name.localeCompare(b.name,"fr"));
+  /* on tient compte de ce qui est déjà prévu chaque jour pour équilibrer la charge */
+  const load=days.map(k=>keep.filter(s=>s.date===k&&!s.done&&typeOf(s)===mode).length);
+  let R=items.length,ex=load.reduce((a,b)=>a+b,0),i0=0;const out=[];
+  days.forEach((k,i)=>{const q=Math.min(R,Math.max(0,Math.ceil((R+ex)/(days.length-i))-load[i]));ex-=load[i];out.push([k,items.slice(i0,i0+q)]);i0+=q;R-=q});
+  const per=out.map(d=>d[1].length+load[days.indexOf(d[0])]);
+  return{start,days:out,rest,tot,already,n:items.length,max:Math.max(...per),avg:items.length/days.length,old:state.sessions.filter(plMine).length};
+}
+function plPreview(){
+  const r=plCompute(plRead()),P=$("plPrev");$("plGo").disabled=!!r.err||!r.n;
+  if(r.err){P.innerHTML=`<div class="warn">${esc(r.err)}</div>`;return}
+  if(!r.n){P.innerHTML=`<div>Rien à planifier : ${r.already?r.already+" items sont déjà prévus avant l'examen.":"aucun item restant pour cet examen."}</div>`;return}
+  const nd=r.days.length,av=r.avg<1?"1 item tous les "+Math.round(1/r.avg)+" jours":"environ "+(Math.round(r.avg*10)/10).toString().replace(".",",")+" items par jour";
+  const fd=k=>new Date(k+"T12:00").toLocaleDateString("fr-FR",{weekday:"short",day:"2-digit",month:"2-digit"});
+  P.innerHTML=`<div><b>${r.n} items</b> sur <b>${nd} jours de révision</b> (${r.rest} jours de pause) : ${av}${r.max>Math.ceil(r.avg)?", jusqu'à "+r.max+" les jours déjà chargés":""}.</div>`
+    +(r.already?`<div class="saved">${r.already>1?r.already+" items déjà prévus dans ton calendrier sont gardés tels quels":"1 item déjà prévu dans ton calendrier est gardé tel quel"}.</div>`:"")
+    +(r.old?`<div class="saved">L'ancien planning auto (${r.old} révisions non faites, retards compris) sera remplacé.</div>`:"")
+    +(r.avg>15?`<div class="warn">C'est beaucoup par jour : avance la date de début, enlève des pauses ou choisis « seulement ceux pas encore terminés ».</div>`:"")
+    +`<ol>${r.days.filter(d=>d[1].length).slice(0,10).map(([k,cs])=>{const ms=[...new Set(cs.map(c=>c.subjects[0]||"sans matière"))];return `<li><b>${fd(k)}</b><span>${cs.length} item${cs.length>1?"s":""} · ${esc(ms.join(", "))}</span></li>`}).join("")}${r.days.filter(d=>d[1].length).length>10?`<li><b>…</b><span>jusqu'au ${fmt(r.days.filter(d=>d[1].length).slice(-1)[0][0])}</span></li>`:""}</ol>`;
+}
+function plFill(){
+  const c=plCfg(plEx);
+  $("plDate").value=c.date;$("plStart").value=c.start&&c.start>todayIso?c.start:todayIso;$("plStart").min=todayIso;
+  $("plDows").innerHTML=DOWS7.map((d,i)=>`<label class="${c.dows.includes(i)?"on":""}"><input type="checkbox" value="${i}"${c.dows.includes(i)?" checked":""}>${d}</label>`).join("");
+  $("plGarde").checked=c.garde;$("plRepos").checked=c.repos;$("plMarge").value=c.marge;$("plScope").value=c.scope;
+  plBreaks();plPreview();
+}
+function plBreaks(){const b=plCfg(plEx).breaks;$("plBreaks").innerHTML=b.map((x,i)=>`<span class="pchip">${x.to&&x.to!==x.from?"du "+fmt(x.from)+" au "+fmt(x.to):fmt(x.from)}<button type="button" data-plrm="${i}" aria-label="Retirer cette pause">×</button></span>`).join("")}
+function plLast(){let v="all";try{v=localStorage.getItem("carnet-plan-exam")||"all"}catch(e){}return v==="all"||examOf(v)?v:"all"}
+function planLabel(){const id=exam!=="all"?exam:plLast(),c=(state.planif||{})[id],e=examOf(id);$("planBtn").textContent=c&&c.date&&state.sessions.some(s=>s.auto===id&&typeOf(s)===mode)?"Planning auto · "+(e?e.name+" le ":"examen le ")+fmt(c.date).slice(0,5):"Planning auto"}
+$("planBtn").onclick=()=>{
+  plEx=exam!=="all"?exam:plLast();$("plExam").innerHTML=[`<option value="all">Tous les examens</option>`].concat(EXAMS.map(e=>`<option value="${e.id}">${esc(e.name)}</option>`)).join("");$("plExam").value=plEx;
+  plFill();$("planDlg").hidden=false;
+};
+$("planClose").onclick=()=>$("planDlg").hidden=true;
+$("planDlg").addEventListener("click",e=>{if(e.target.id==="planDlg")$("planDlg").hidden=true});
+$("plExam").onchange=()=>{plStore();plEx=$("plExam").value;plFill()};
+$("planDlg").addEventListener("change",e=>{
+  if(e.target.closest("#plDows"))e.target.parentElement.classList.toggle("on",e.target.checked);
+  if(e.target.id!=="plExam"&&e.target.id!=="plFrom"&&e.target.id!=="plTo"){plStore();plPreview()}
+});
+$("plMarge").oninput=()=>{plStore();plPreview()};
+$("plAdd").onclick=()=>{
+  let f=$("plFrom").value,t=$("plTo").value||f;if(!f){$("plFrom").focus();return}if(t<f)[f,t]=[t,f];
+  plStore();state.planif[plEx].breaks=state.planif[plEx].breaks.concat({from:f,to:t}).sort((a,b)=>a.from.localeCompare(b.from));
+  $("plFrom").value=$("plTo").value="";plBreaks();plPreview();
+};
+$("plBreaks").addEventListener("click",e=>{const i=e.target.dataset.plrm;if(i==null)return;plStore();state.planif[plEx].breaks.splice(+i,1);plBreaks();plPreview()});
+$("plGo").onclick=()=>{
+  plStore();const r=plCompute(state.planif[plEx]);if(r.err||!r.n)return;
+  try{localStorage.setItem("carnet-plan-exam",plEx)}catch(e){}
+  state.sessions=state.sessions.filter(s=>!plMine(s));
+  for(const[k,cs]of r.days)for(const c of cs)state.sessions.push({id:uid(),courseId:c.id,date:k,done:false,type:mode,auto:plEx});
+  $("planDlg").hidden=true;view=new Date(r.start+"T12:00");view.setDate(1);commit();
+  toast(r.n+" items répartis jusqu'au "+fmt(r.days.filter(d=>d[1].length).slice(-1)[0][0]));
+};
+$("plClear").onclick=e=>{
+  const t=e.target,n=state.sessions.filter(plMine).length;
+  if(!n){toast("Pas de planning auto à effacer pour cet examen.");return}
+  if(!t.dataset.confirm){t.dataset.confirm="1";t.textContent="Effacer "+n+" révisions non faites ?";setTimeout(()=>{t.textContent="Effacer le planning auto";delete t.dataset.confirm},3000);return}
+  delete t.dataset.confirm;t.textContent="Effacer le planning auto";
+  state.sessions=state.sessions.filter(s=>!plMine(s));plStore();commit();plPreview();toast(n+" révisions du planning auto retirées");
+};
+
 $("pickClose").onclick=()=>$("picker").hidden=true;
 function closeScore(){$("scoreDlg").hidden=true;
   const s=state.sessions.find(s=>s.id===scoreFor);scoreFor=null;if(!s)return;const c=state.courses.find(c=>c.id===s.courseId);if(!c)return;
@@ -2422,7 +2557,7 @@ async function api(body){
   const r=await fetch(API,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(Object.assign({k:CLE},body)),cache:"no-store"});
   if(!r.ok)throw new Error("HTTP "+r.status);return r.json();
 }
-function setState(d){state={courses:JSON.parse(JSON.stringify(d.courses||[])),sessions:JSON.parse(JSON.stringify(d.sessions||[])),lca:JSON.parse(JSON.stringify(d.lca||[])),events:JSON.parse(JSON.stringify(d.events||[])),fiches:JSON.parse(JSON.stringify(d.fiches||[])),flash:JSON.parse(JSON.stringify(d.flash||[])),imagerie:JSON.parse(JSON.stringify(d.imagerie||{})),errHide:JSON.parse(JSON.stringify(d.errHide||{}))};migrate();try{localStorage.setItem("carnet-revisions",JSON.stringify(state))}catch(e){}}
+function setState(d){state={courses:JSON.parse(JSON.stringify(d.courses||[])),sessions:JSON.parse(JSON.stringify(d.sessions||[])),lca:JSON.parse(JSON.stringify(d.lca||[])),events:JSON.parse(JSON.stringify(d.events||[])),fiches:JSON.parse(JSON.stringify(d.fiches||[])),flash:JSON.parse(JSON.stringify(d.flash||[])),imagerie:JSON.parse(JSON.stringify(d.imagerie||{})),errHide:JSON.parse(JSON.stringify(d.errHide||{})),planif:JSON.parse(JSON.stringify(d.planif||{}))};migrate();try{localStorage.setItem("carnet-revisions",JSON.stringify(state))}catch(e){}}
 function alertes(){
   const a=[E,LCA].filter(x=>x&&x.alerte).map(x=>`<span>${esc(x.alerte)}${x.alerteLien?` <a href="${esc(x.alerteLien)}" target="_blank" rel="noopener">Se reconnecter</a>`:""}</span>`);
   $("alerte").innerHTML=a.join("");$("alerte").hidden=!a.length;
