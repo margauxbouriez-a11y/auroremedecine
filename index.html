@@ -381,6 +381,12 @@ tr.gh .revb{width:auto;margin:0 0 0 10px;padding:3px 10px;font-size:.8rem;font-f
 .fl-card .rang{font-family:var(--f-mono);font-weight:600;border-radius:4px;padding:0 5px;background:var(--marker);color:var(--marker-ink)}
 .fl-card .x{border:0;background:none;color:var(--muted);font-size:1.05rem;padding:0 2px}
 .fl-photos{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.fp-list{display:flex;flex-direction:column;gap:10px;margin-top:8px}
+.fp-item{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--surface)}
+.fp-head{display:flex;justify-content:space-between;gap:8px;align-items:baseline;font-size:.9rem}
+.fp-head .num{font-size:.75rem;color:var(--muted)}
+.fp-item .qz-actions{margin-top:8px}
+.fp-add{cursor:pointer;white-space:nowrap}
 .fl-ph{position:relative;width:112px;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--surface)}
 .fl-ph img{display:block;width:100%;height:112px;object-fit:contain;background:#f4f4f4}
 .fl-ph .bar{display:flex;justify-content:space-between;align-items:center;padding:2px 4px;font-size:.72rem;color:var(--muted)}
@@ -488,6 +494,11 @@ tr.gh .revb{width:auto;margin:0 0 0 10px;padding:3px 10px;font-size:.8rem;font-f
         <p class="hint" id="fcStatus">Claude rédige une fiche A4 en 20 à 40 secondes. Tes fiches sont enregistrées dans le carnet, sur tous tes appareils.</p>
         <div class="lhead" style="margin-top:16px"><h2>Mes fiches</h2><span class="label num" id="fcN"></span></div>
         <div class="fc-list" id="fcList"></div>
+        <div class="lhead" style="margin-top:22px"><h2>Photos de mes fiches</h2><span class="label num" id="fpN"></span></div>
+        <div class="addrow fc-form"><input type="text" id="fpItem" list="fpItems" placeholder="Cours (ex. 243)" autocomplete="off" aria-label="Cours de la fiche"><label class="btn primary fp-add">Ajouter les photos<input type="file" id="fpImg" accept="image/*" multiple hidden></label></div>
+        <datalist id="fpItems"></datalist>
+        <p class="hint" id="fpMsg">Range ici les photos de tes fiches manuscrites, cours par cours (une photo par page). Le matin, « Faire les flashcards » suffit : les cartes arrivent avec l'extrait de ta fiche au dos.</p>
+        <div id="fpList" class="fp-list"></div>
       </section>
       <section class="panel">
         <div class="fc-bar">
@@ -814,6 +825,7 @@ function migrate(){
   if(!Array.isArray(state.flash))state.flash=[];
   if(!Array.isArray(state.events))state.events=[];
   if(!state.planif||typeof state.planif!=="object")state.planif={};
+  if(!state.photos||typeof state.photos!=="object")state.photos={};
   for(const c of state.courses){
     if(!Array.isArray(c.subjects))c.subjects=c.subject?[c.subject]:[];
     c.subjects=dedupe(c.subjects);
@@ -869,7 +881,7 @@ function save(){
   if(!ref){$("saved").textContent=" · enregistré sur cet appareil";return}
   clearTimeout(saveTimer);$("saved").textContent=" · enregistrement…";
   saveTimer=setTimeout(async()=>{
-    try{await ref.set({courses:state.courses,sessions:state.sessions,lca:state.lca,events:state.events,fiches:state.fiches,flash:state.flash,imagerie:state.imagerie||{},errHide:state.errHide||{},planif:state.planif||{},updatedAt:new Date().toISOString()});if(!$("saved").textContent.includes("autre appareil"))$("saved").textContent=" · enregistré"}
+    try{await ref.set({courses:state.courses,sessions:state.sessions,lca:state.lca,events:state.events,fiches:state.fiches,flash:state.flash,imagerie:state.imagerie||{},errHide:state.errHide||{},planif:state.planif||{},photos:state.photos||{},updatedAt:new Date().toISOString()});if(!$("saved").textContent.includes("autre appareil"))$("saved").textContent=" · enregistré"}
     catch(e){$("saved").textContent=" · échec de l'enregistrement, réessaie"}
     finally{saveTimer=null}
   },800);
@@ -1494,6 +1506,7 @@ function ficheHTML(f){
 }
 function ficheCur(){return state.fiches.find(x=>x.id===FC.cur)||null}
 function renderFiches(){
+  renderFP();
   const L=state.fiches;
   if(!ficheCur())FC.cur=L.length?L[0].id:null;
   $("fcN").textContent=L.length?L.length+" fiche"+(L.length>1?"s":""):"";
@@ -1747,6 +1760,7 @@ function flSrcUi(){
   if(P){$("flItem").required=false;$("flItem").placeholder="N° de l'item (facultatif)";$("flNb").hidden=true;$("flFicheTxt").hidden=true;$("flPagesRow").hidden=true;$("flGo").textContent="Créer les cartes de ma photo";$("flStatus").textContent=flIA()+" lit la photo de ta fiche, fait une carte par notion (rien d'ajouté) et met au dos de chaque carte l'extrait de ta fiche, avec les corrections éventuelles.";return}
   $("flStatus").textContent=F?"Claude fait une carte pour chaque notion de ta fiche (rien d'ajouté), puis relit la fiche pour rattraper les notions oubliées.":"Sans PDF, Claude s'appuie sur ses connaissances du référentiel. Avec le PDF du collège, il retrouve le chapitre de l'item et n'utilise que lui.";
 }
+$("flItem").addEventListener("change",()=>{if(!flSurPhoto()||FLS.photos.length||FLS.busy)return;const n=(String($("flItem").value).match(/\d+/)||[])[0],c=n&&flCourse(n);if(c&&fpOf(c).length)fpGo(c.id,false)});
 $("flSrc").onchange=()=>{try{localStorage.setItem("carnet-fl-src",$("flSrc").value)}catch(e){}flSrcUi()};
 $("flKind").onchange=()=>{try{localStorage.setItem("carnet-fl-kind",$("flKind").value)}catch(e){}flKindUi()};
 function flFront(s,c){return flColor(s)?esc(c.q):flHtml(c.q)}
@@ -2420,7 +2434,7 @@ async function apkgBuild(SQL,JSZip,deckName,notes,prefix){
    La photo est rangée dans le Google Drive du carnet (même route que les fichiers LCA) ; chaque carte garde seulement
    la zone de la page (en millièmes), l'extrait est découpé à l'affichage et à l'export. */
 const PHOTO_API="https://margauxbouriez2.app.n8n.cloud/webhook/carnet-flashcards-photo";
-const FLP={img:{},wait:{},crop:{},zone:null};
+const FLP={img:{},raw:{},wait:{},crop:{},zone:null};
 FLS.photos=[];
 function flSurPhoto(){return $("flKind").value!=="qcm"&&$("flSrc").value==="photo"}
 async function flLoadImg(src){
@@ -2494,7 +2508,8 @@ async function gemPhoto(body){
 async function flSubmitPhoto(){
   const L=FLS.photos.slice();
   if(!L.length){$("flStatus").textContent="Ajoute d'abord la photo de ta fiche (une photo par page).";return}
-  const n=(String($("flItem").value).match(/\d+/)||[])[0]||"",c=n?flCourse(n):null;
+  const n=(String($("flItem").value).match(/\d+/)||[])[0]||"";
+  const c=(FLS.photoCours&&state.courses.find(x=>x.id===FLS.photoCours&&(!n||(String(x.item||"").match(/\d+/g)||[]).includes(n))))||(n?flCourse(n):null);
   const titre=(c&&c.name)||"";
   const style=$("flStyle").value;try{localStorage.setItem("carnet-fl-style",style)}catch(e){}
   const college=$("flCol").value.trim()||(c&&c.subjects[0])||"";
@@ -2507,10 +2522,10 @@ async function flSubmitPhoto(){
       flProgress(N+"préparation de la photo…");
       const cv=flRotCanvas(L[i].src,L[i].rot,2400);
       const images=flPhotoParts(cv);
-      flProgress(N+"enregistrement de la photo dans ton Drive…");
-      let id="";try{id=await flPhotoUpload(cv,titre||L[0].name.replace(/\.[a-z0-9]+$/i,""),i+1)}catch(e){if(e.name==="AbortError")throw e}
+      const rot=L[i].drive?L[i].rot:0;let id=L[i].drive||"";
+      if(!id){flProgress(N+"enregistrement de la photo dans ton Drive…");try{id=await flPhotoUpload(cv,titre||L[0].name.replace(/\.[a-z0-9]+$/i,""),i+1);FLP.raw[id]=cv;L[i].nouvelle=id}catch(e){if(e.name==="AbortError")throw e}}
       if(!id){id="local-"+Date.now().toString(36)+i;horsLigne++}
-      FLP.img[id]=cv;pages.push({id,w:cv.width,h:cv.height});
+      FLP.img[id+"@"+rot]=cv;pages.push({id,w:cv.width,h:cv.height,rot});
       flProgress(N+flIA()+" lit ta fiche et rédige les cartes (une à trois minutes)…");
       const body={item:n,titre,style,page:i+1,pages:L.length,images,eviter:cartes.map(x=>x.q).slice(-150)};
       const j=GEM?await gemPhoto(body):await flCallPhoto(body);
@@ -2525,10 +2540,13 @@ async function flSubmitPhoto(){
     const s={id:"k"+Date.now().toString(36),item:n,titre:titre||titreIA||"Ma fiche",college,src:"d'après la photo de ma fiche ("+L.length+" page"+(L.length>1?"s":"")+")",style,fiche:true,photo:true,photos:pages,d:new Date().toISOString(),cards:cartes};
     s.deck=flDefaultDeck(s);
     state.flash.unshift(s);if(state.flash.length>40)state.flash.length=40;FLS.cur=s.id;
-    FLS.photos=[];renderPhotoList();
+    let rangees=0;
+    if(c){const P=fpOf(c).slice();L.forEach(q=>{if(q.nouvelle&&!P.some(x=>x.id===q.nouvelle)){P.push({id:q.nouvelle,rot:0,nom:String(q.name||"page").slice(0,80),d:new Date().toISOString().slice(0,10)});rangees++}});if(rangees)state.photos[c.id]=P}
+    FLS.photos=[];FLS.photoCours=null;renderPhotoList();
     const nc=cartes.filter(x=>x.corr).length;
     $("flStatus").textContent=`${cartes.length} cartes prêtes sur ta fiche, avec l'extrait de la fiche au dos de chacune${nc?` ; ${nc} correction${nc>1?"s":""} proposée${nc>1?"s":""} (en orange, à vérifier dans le collège)`:""}. Si un extrait est mal cadré, touche « Recadrer l'extrait ».`
       +(ratees?` ${ratees} page${ratees>1?"s n'ont":" n'a"} pas pu être lue${ratees>1?"s":""} : relance-la${ratees>1?"s":""} seule${ratees>1?"s":""}.`:"")
+      +(rangees?` Les photos sont aussi rangées dans l'onglet Fiches, cours « ${label(c)} ».`:"")
       +(horsLigne?" La photo n'a pas pu être enregistrée dans ton Drive : les extraits ne s'afficheront que sur cet appareil tant que la page reste ouverte. Télécharge le paquet pour Anki maintenant.":"");
     save();
   }catch(err){$("flStatus").textContent=err&&err.name==="AbortError"?"Génération arrêtée.":flErrMsg(err)}
@@ -2537,14 +2555,10 @@ async function flSubmitPhoto(){
 /* ----- extraits : chargés depuis le Drive du carnet, découpés selon la zone de la carte ----- */
 async function flPageSrc(s,ph){
   const p=(s.photos||[])[ph||0];if(!p)return null;
-  if(FLP.img[p.id])return FLP.img[p.id];
-  if(/^local-/.test(p.id)||!CLE)return null;
-  if(!FLP.wait[p.id])FLP.wait[p.id]=(async()=>{
-    const r=await fetch(FILE_API,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({k:CLE,action:"get",id:p.id})});
-    if(!r.ok||/json/.test(r.headers.get("content-type")||""))throw new Error("get");
-    return FLP.img[p.id]=await flLoadImg(await r.blob());
-  })().catch(()=>{delete FLP.wait[p.id];return null});
-  return FLP.wait[p.id];
+  const k=p.id+"@"+(p.rot||0);
+  if(FLP.img[k])return FLP.img[k];
+  const raw=await flRawImg(p.id);if(!raw)return null;
+  return FLP.img[k]=p.rot?flRotCanvas(raw,p.rot,4000):raw;
 }
 async function flCropCanvas(s,c,max){
   if(!c.z)return null;
@@ -2636,6 +2650,81 @@ async function flDlApkg(s,deck){
     telecharger(("Anki - "+flSetName(s)).replace(/[\\/:*?"<>|]/g," ").slice(0,90)+".apkg",blob);
     $("flAnkiMsg").textContent=`Paquet téléchargé (${notes.length} cartes, rangées dans « ${deck.replace(/::/g," → ")} »). Ouvre le fichier .apkg : Anki l'importe avec les extraits de ta fiche.`+(sans?` ${sans} carte${sans>1?"s":""} sans extrait (photo indisponible sur cet appareil).`:"");
   }catch(err){$("flAnkiMsg").textContent="Le paquet n'a pas pu être préparé. Vérifie ta connexion et réessaie."}
+}
+/* ---------- Photos de mes fiches manuscrites, rangées par cours (onglet Fiches) ----------
+   state.photos[idDuCours] = [{id (Google Drive du carnet), rot, nom, d}] ; « Faire les flashcards » envoie ces pages au générateur photo. */
+FLP.raw=FLP.raw||{};FLP.thumb={};
+async function flRawImg(id){
+  if(FLP.raw[id])return FLP.raw[id];
+  let cle=null;try{cle=CLE}catch(e){}
+  if(/^local-/.test(id)||!cle)return null;
+  if(!FLP.wait[id])FLP.wait[id]=(async()=>{
+    const r=await fetch(FILE_API,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({k:cle,action:"get",id})});
+    if(!r.ok||/json/.test(r.headers.get("content-type")||""))throw new Error("get");
+    return FLP.raw[id]=await flLoadImg(await r.blob());
+  })().catch(()=>{delete FLP.wait[id];return null});
+  return FLP.wait[id];
+}
+function fpOf(c){if(!state.photos||typeof state.photos!=="object")state.photos={};return state.photos[c.id]||[]}
+function fpCourse(v){
+  v=String(v||"").trim();if(!v)return null;
+  return state.courses.find(c=>label(c)===v||c.name===v)||((v.match(/^\D*(\d+)/)||[])[1]&&flCourse(v.match(/^\D*(\d+)/)[1]))||null;
+}
+function renderFP(){
+  if(!state.photos||typeof state.photos!=="object")state.photos={};
+  const L=state.courses.filter(c=>fpOf(c).length);
+  $("fpN").textContent=L.length?L.length+" cours":"";
+  $("fpItems").innerHTML=state.courses.map(c=>`<option value="${esc(label(c))}"></option>`).join("");
+  $("fpList").innerHTML=L.length?L.map(c=>{const P=fpOf(c);return `<div class="fp-item"><div class="fp-head"><b>${esc(label(c))}</b><span class="num">${P.length} page${P.length>1?"s":""}</span></div>
+    <div class="fl-photos">${P.map((p,i)=>`<div class="fl-ph"><img data-fpthumb="${esc(p.id)}" data-fpr="${p.rot||0}" alt="Page ${i+1}"><div class="bar"><span>Page ${i+1}</span><span><button type="button" data-fprot="${esc(c.id)}|${i}" aria-label="Tourner la page ${i+1}" title="Tourner">⟳</button><button type="button" data-fprm="${esc(c.id)}|${i}" aria-label="Retirer la page ${i+1}" title="Retirer">×</button></span></div></div>`).join("")}</div>
+    <div class="qz-actions"><button class="btn primary" type="button" data-fpgo="${esc(c.id)}">Faire les flashcards</button><label class="btn">Ajouter des pages<input type="file" accept="image/*" multiple data-fpadd="${esc(c.id)}" hidden></label></div></div>`}).join(""):'<div class="empty">Aucune photo pour l\'instant : choisis un cours, puis ajoute les photos de ta fiche.</div>';
+  setTimeout(()=>$("fpList").querySelectorAll("img[data-fpthumb]:not([src])").forEach(async im=>{
+    const id=im.dataset.fpthumb,rot=+im.dataset.fpr||0,k=id+"@"+rot;
+    if(!FLP.thumb[k]){const raw=await flRawImg(id);if(!raw){im.alt="Photo indisponible";return}FLP.thumb[k]=flRotCanvas(raw,rot,240).toDataURL("image/jpeg",.7)}
+    im.src=FLP.thumb[k];
+  }),0);
+}
+async function fpAdd(c,files){
+  const fs=[...files].filter(f=>/^image\//.test(f.type)||/\.(jpe?g|png|webp|heic|heif)$/i.test(f.name));if(!fs.length)return;
+  if(!CLE){toast("Ouvre d'abord ton carnet avec ta clé.");return}
+  const P=fpOf(c).slice();let ok=0;
+  for(let i=0;i<fs.length;i++){
+    $("fpMsg").textContent=`Enregistrement de la page ${i+1}/${fs.length} dans ton Drive…`;
+    try{
+      const cv=flRotCanvas(await flLoadImg(fs[i]),0,2400);
+      const id=await flPhotoUpload(cv,label(c),P.length+1);
+      FLP.raw[id]=cv;P.push({id,rot:0,nom:fs[i].name.slice(0,80),d:new Date().toISOString().slice(0,10)});ok++;
+    }catch(e){}
+  }
+  state.photos[c.id]=P;save();renderFP();
+  $("fpMsg").textContent=ok===fs.length?`${ok} page${ok>1?"s":""} ajoutée${ok>1?"s":""} à « ${label(c)} ». Vérifie qu'elles sont à l'endroit (⟳).`:`${ok} page${ok>1?"s":""} sur ${fs.length} enregistrée${ok>1?"s":""} : vérifie ta connexion et réessaie pour les autres.`;
+}
+$("fpImg").onchange=async()=>{
+  const files=$("fpImg").files,c=fpCourse($("fpItem").value);
+  if(!c){$("fpMsg").textContent="Choisis d'abord le cours dans la liste (ex. tape 243), puis ajoute les photos.";$("fpImg").value="";return}
+  await fpAdd(c,files);$("fpImg").value="";
+};
+$("fpList").addEventListener("change",async e=>{const a=e.target.closest("[data-fpadd]");if(!a)return;const c=state.courses.find(x=>x.id===a.dataset.fpadd);if(c)await fpAdd(c,a.files)});
+$("fpList").addEventListener("click",async e=>{
+  const r=e.target.closest("[data-fprot]"),x=e.target.closest("[data-fprm]"),g=e.target.closest("[data-fpgo]");
+  if(r){const[cid,i]=r.dataset.fprot.split("|"),P=state.photos[cid];if(P&&P[+i]){P[+i].rot=((P[+i].rot||0)+90)%360;save();renderFP()}}
+  if(x){const[cid,i]=x.dataset.fprm.split("|"),P=state.photos[cid];if(P){P.splice(+i,1);if(!P.length)delete state.photos[cid];save();renderFP()}}
+  if(g)fpGo(g.dataset.fpgo,true);
+});
+/* charge les pages enregistrées d'un cours dans le générateur photo (onglet Flashcards), et lance la génération si demandé */
+async function fpGo(cid,lancer){
+  const c=state.courses.find(x=>x.id===cid),P=c?fpOf(c):[];if(!P.length||FLS.busy)return;
+  mode="flash";try{localStorage.setItem("carnet-mode",mode)}catch(e){}
+  $("flKind").value="cartes";$("flSrc").value="photo";try{localStorage.setItem("carnet-fl-kind","cartes");localStorage.setItem("carnet-fl-src","photo")}catch(e){}
+  $("flItem").value=(String(c.item||"").match(/\d+/)||[""])[0];FLS.photoCours=c.id;
+  render();flKindUi();
+  FLS.photos=[];renderPhotoList();$("flStatus").textContent="Chargement des photos de ta fiche…";
+  let manque=0;
+  for(const p of P){const raw=await flRawImg(p.id);if(!raw){manque++;continue}const q={name:p.nom||"page",src:raw,rot:p.rot||0,drive:p.id};await flPhotoThumb(q);FLS.photos.push(q)}
+  renderPhotoList();
+  if(!FLS.photos.length){$("flStatus").textContent="Les photos de ce cours n'ont pas pu être chargées depuis ton Drive. Vérifie ta connexion et réessaie.";return}
+  if(manque)$("flStatus").textContent=`${manque} page${manque>1?"s n'ont":" n'a"} pas pu être chargée${manque>1?"s":""} ; les autres sont prêtes.`;
+  if(lancer)$("flForm").requestSubmit();
 }
 /* ---------- Imagerie : cas d'entraînement (images libres de droits, Wikimedia Commons) ---------- */
 const IMG_REG=["Neuro","Thorax","Abdomen","Gynéco-obstétrique","Ostéo-articulaire"];
@@ -2919,7 +3008,7 @@ async function api(body){
   const r=await fetch(API,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(Object.assign({k:CLE},body)),cache:"no-store"});
   if(!r.ok)throw new Error("HTTP "+r.status);return r.json();
 }
-function setState(d){state={courses:JSON.parse(JSON.stringify(d.courses||[])),sessions:JSON.parse(JSON.stringify(d.sessions||[])),lca:JSON.parse(JSON.stringify(d.lca||[])),events:JSON.parse(JSON.stringify(d.events||[])),fiches:JSON.parse(JSON.stringify(d.fiches||[])),flash:JSON.parse(JSON.stringify(d.flash||[])),imagerie:JSON.parse(JSON.stringify(d.imagerie||{})),errHide:JSON.parse(JSON.stringify(d.errHide||{})),planif:JSON.parse(JSON.stringify(d.planif||{}))};migrate();try{localStorage.setItem("carnet-revisions",JSON.stringify(state))}catch(e){}}
+function setState(d){state={courses:JSON.parse(JSON.stringify(d.courses||[])),sessions:JSON.parse(JSON.stringify(d.sessions||[])),lca:JSON.parse(JSON.stringify(d.lca||[])),events:JSON.parse(JSON.stringify(d.events||[])),fiches:JSON.parse(JSON.stringify(d.fiches||[])),flash:JSON.parse(JSON.stringify(d.flash||[])),imagerie:JSON.parse(JSON.stringify(d.imagerie||{})),errHide:JSON.parse(JSON.stringify(d.errHide||{})),planif:JSON.parse(JSON.stringify(d.planif||{})),photos:JSON.parse(JSON.stringify(d.photos||{}))};migrate();try{localStorage.setItem("carnet-revisions",JSON.stringify(state))}catch(e){}}
 function alertes(){
   const a=[E,LCA].filter(x=>x&&x.alerte).map(x=>`<span>${esc(x.alerte)}${x.alerteLien?` <a href="${esc(x.alerteLien)}" target="_blank" rel="noopener">Se reconnecter</a>`:""}</span>`);
   $("alerte").innerHTML=a.join("");$("alerte").hidden=!a.length;
