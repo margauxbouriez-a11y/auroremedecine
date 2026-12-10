@@ -380,6 +380,20 @@ tr.gh .revb{width:auto;margin:0 0 0 10px;padding:3px 10px;font-size:.8rem;font-f
 .fl-card .meta{grid-column:2;font-size:.72rem;color:var(--muted);display:flex;gap:6px;flex-wrap:wrap}
 .fl-card .rang{font-family:var(--f-mono);font-weight:600;border-radius:4px;padding:0 5px;background:var(--marker);color:var(--marker-ink)}
 .fl-card .x{border:0;background:none;color:var(--muted);font-size:1.05rem;padding:0 2px}
+.fl-photos{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.fl-ph{position:relative;width:112px;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--surface)}
+.fl-ph img{display:block;width:100%;height:112px;object-fit:contain;background:#f4f4f4}
+.fl-ph .bar{display:flex;justify-content:space-between;align-items:center;padding:2px 4px;font-size:.72rem;color:var(--muted)}
+.fl-ph button{border:0;background:none;color:var(--accent);font-size:.95rem;padding:2px 4px;cursor:pointer}
+.fl-extrait{margin-top:8px;padding-top:6px;border-top:1px dashed #c9cdd6;font-size:.72rem;color:#7a8191}
+.fl-extrait img{display:block;max-width:100%;max-height:340px;margin-top:3px;border-radius:6px;border:1px solid #e3e6ec}
+.fl-extrait.vide img{display:none}
+.fl-zbtn{border:0;background:none;color:var(--accent);font:inherit;font-size:.75rem;padding:2px 0;cursor:pointer;text-decoration:underline}
+.rv .fl-zbtn{display:none}
+.fl-corr{margin-top:8px;padding:6px 9px;border-left:3px solid #d97706;background:#fff7ed;color:#5a3a0a;font-size:.85rem;border-radius:0}
+.picker .panel.zonep{width:min(860px,100%);max-height:92vh}
+.zone-wrap{overflow:auto;max-height:68vh;border:1px solid var(--line);border-radius:8px}
+#flZoneCv{display:block;max-width:100%;cursor:crosshair;touch-action:none}
 @media (max-width:480px){.tab{padding:6px 10px}}
 .lcab{display:inline-flex;margin-top:4px;padding:2px 9px;font-size:.76rem;border-radius:999px}
 .lcab.has{border-color:var(--accent);color:var(--accent)}
@@ -503,7 +517,7 @@ tr.gh .revb{width:auto;margin:0 0 0 10px;padding:3px 10px;font-size:.8rem;font-f
           <label class="label" for="flKind">Je veux</label>
           <div class="addrow"><select id="flKind" class="fl-sel"><option value="cartes">Des flashcards (Anki)</option><option value="qcm">Faire des QCM niveau EDN (5 propositions)</option></select></div>
           <label class="label" for="flSrc" id="flSrcL">À partir de</label>
-          <div class="addrow" id="flSrcRow"><select id="flSrc" class="fl-sel"><option value="college">Le collège (chapitre de l'item)</option><option value="fiche">Ma fiche : une carte sur chaque notion, sans exception</option></select></div>
+          <div class="addrow" id="flSrcRow"><select id="flSrc" class="fl-sel"><option value="college">Le collège (chapitre de l'item)</option><option value="fiche">Ma fiche : une carte sur chaque notion, sans exception</option><option value="photo">Photo de ma fiche : cartes + extrait de la fiche au dos</option></select></div>
           <label class="label" for="flItem">Item</label>
           <div class="addrow fc-form"><input type="text" id="flItem" list="flItems" placeholder="N° de l'item (ex. 103)" autocomplete="off" required><select id="flNb" aria-label="Nombre de cartes"><option value="auto" selected>Tout l'item (1 carte par paragraphe)</option><option value="20">20 cartes</option><option value="30">30 cartes</option><option value="40">40 cartes</option></select></div>
           <label class="label" for="flStyle" id="flStyleL">Style des cartes</label>
@@ -512,8 +526,12 @@ tr.gh .revb{width:auto;margin:0 0 0 10px;padding:3px 10px;font-size:.8rem;font-f
           <label class="label" for="flCol">Collège</label>
           <div class="addrow"><input type="text" id="flCol" list="flCols" placeholder="Ex. Neurologie" autocomplete="off"></div>
           <datalist id="flCols"></datalist>
-          <label class="fl-file" for="flPdf"><input type="file" id="flPdf" accept="application/pdf"><span class="fl-fbtn" id="flFbtn">Choisir le PDF du collège</span><span id="flPdfName">Recommandé : les cartes viennent alors du chapitre de l'item</span></label>
+          <label class="fl-file" for="flPdf" id="flPdfLbl"><input type="file" id="flPdf" accept="application/pdf"><span class="fl-fbtn" id="flFbtn">Choisir le PDF du collège</span><span id="flPdfName">Recommandé : les cartes viennent alors du chapitre de l'item</span></label>
           <textarea id="flFicheTxt" class="fl-txt" rows="4" placeholder="…ou colle ici le texte de ta fiche (Notes, Word, Notion…)" hidden></textarea>
+          <div id="flPhotoBox" hidden>
+            <label class="fl-file" for="flImg"><input type="file" id="flImg" accept="image/*" multiple><span class="fl-fbtn">Ajouter les photos de ma fiche</span><span id="flImgName">Une photo par page, bien à plat, nette et entière. Tu peux en ajouter plusieurs.</span></label>
+            <div class="fl-photos" id="flPhotoList"></div>
+          </div>
           <div class="drow fl-pages" id="flPagesRow" hidden><span>Pages du chapitre</span><input type="number" id="flP1" min="1" aria-label="Première page"><span>à</span><input type="number" id="flP2" min="1" aria-label="Dernière page"></div>
           <div class="addrow"><button class="btn primary" id="flGo" type="submit">Générer les cartes</button><button class="btn" type="button" id="flStop" hidden>Arrêter</button></div>
         </form>
@@ -712,6 +730,14 @@ tr.gh .revb{width:auto;margin:0 0 0 10px;padding:3px 10px;font-size:.8rem;font-f
       <textarea id="lerrWhy" rows="2" placeholder="À retenir" aria-label="À retenir"></textarea>
       <button class="btn primary" type="submit">Ajouter l'erreur</button>
     </form>
+  </div>
+</div>
+<div class="picker" id="flZoneDlg" hidden>
+  <div class="panel dayp zonep">
+    <div class="lhead"><h2>Recadrer l'extrait</h2><button class="btn ghost" id="flZoneClose" type="button">Fermer</button></div>
+    <p class="hint" style="margin:0" id="flZoneMsg">Trace un rectangle sur la photo autour du passage de cette carte.</p>
+    <div class="zone-wrap"><canvas id="flZoneCv"></canvas></div>
+    <div class="qz-actions"><button class="btn primary" id="flZoneOk" type="button">Enregistrer</button><button class="btn" id="flZonePage" type="button" hidden>Autre page</button></div>
   </div>
 </div>
 <button class="tfab" id="tFab" type="button" aria-label="Ouvrir le chrono et le minuteur">⏱<span id="tFabT"></span></button>
@@ -1557,7 +1583,14 @@ function flStyled(t){
 }
 /* styles en couleurs : « fiche » (NN. Sujet (aspect)) et « notion » (recto = nom de la notion) */
 function flColor(s){return s.style==="fiche"||s.style==="notion"}
-function flBack(s,c){return flColor(s)?flStyled(c.r):flHtml(c.r)}
+function flBackTxt(s,c){return flColor(s)?flStyled(c.r):flHtml(c.r)}
+/* verso affiché dans la page : + correction proposée et extrait de la photo de la fiche (chargé ensuite par flHydrate) */
+function flBack(s,c){
+  let h=flBackTxt(s,c);
+  if(c.corr)h+=`<div class="fl-corr"><b>Correction proposée</b> (à vérifier) : ${esc(c.corr)}</div>`;
+  if(s.photos&&s.photos.length){const i=s.cards.indexOf(c);h+=c.z?`<div class="fl-extrait"><span class="fl-xt">Ma fiche</span><button type="button" class="fl-zbtn" data-flzone="${i}" style="margin-left:8px">Recadrer l'extrait</button><img data-flcrop="${esc(s.id)}" data-flci="${i}" alt="Extrait de ma fiche"></div>`:`<div class="fl-extrait"><button type="button" class="fl-zbtn" data-flzone="${i}">Ajouter l'extrait de ma fiche</button></div>`}
+  return h;
+}
 /* ---------- QCM niveau EDN (5 propositions) : une question à la fois, notation EDN, erreurs dans le carnet, série comptée en révision ---------- */
 const QZL=["A","B","C","D","E"];
 /* barème EDN des QRM : 0 discordance = 1 point, 1 = 0,5, 2 = 0,2, au-delà = 0 ; aucune case cochée = 0 */
@@ -1710,6 +1743,8 @@ function flSrcUi(){
   if(F){$("flPagesRow").hidden=true}
   if(!FLS.doc&&!FLS.ficheTxt)$("flPdfName").textContent=F?"Toutes les pages de ta fiche sont utilisées, même si elle fait 6 pages ou plus":(QC?"Recommandé : les QCM viennent alors du chapitre de l'item":"Recommandé : les cartes viennent alors du chapitre de l'item");
   $("flGo").textContent=QC?"Générer les QCM":F?"Créer les cartes de ma fiche":"Générer les cartes";
+  const P=flSurPhoto();$("flPhotoBox").hidden=!P;$("flPdfLbl").hidden=P;
+  if(P){$("flItem").required=false;$("flItem").placeholder="N° de l'item (facultatif)";$("flNb").hidden=true;$("flFicheTxt").hidden=true;$("flPagesRow").hidden=true;$("flGo").textContent="Créer les cartes de ma photo";$("flStatus").textContent=flIA()+" lit la photo de ta fiche, fait une carte par notion (rien d'ajouté) et met au dos de chaque carte l'extrait de ta fiche, avec les corrections éventuelles.";return}
   $("flStatus").textContent=F?"Claude fait une carte pour chaque notion de ta fiche (rien d'ajouté), puis relit la fiche pour rattraper les notions oubliées.":"Sans PDF, Claude s'appuie sur ses connaissances du référentiel. Avec le PDF du collège, il retrouve le chapitre de l'item et n'utilise que lui.";
 }
 $("flSrc").onchange=()=>{try{localStorage.setItem("carnet-fl-src",$("flSrc").value)}catch(e){}flSrcUi()};
@@ -1972,7 +2007,7 @@ async function gemModeles(sig){
   if(!GEMS.modeles.length)GEMS.modeles=["gemini-flash-latest","gemini-flash-lite-latest"];
   return GEMS.modeles;
 }
-async function gemTexte(prompt,sig){
+async function gemTexte(prompt,sig,images){
   const modeles=(await gemModeles(sig)).filter(m=>!GEMS.epuise[m]);
   if(!modeles.length)throw new Error("gemquota");
   for(const m of modeles){
@@ -1981,7 +2016,7 @@ async function gemTexte(prompt,sig){
       const attente=GEMS.dernier+13000-Date.now();if(attente>0)await flPause(attente,sig);
       GEMS.dernier=Date.now();
       const r=await fetch(GEM_API+"models/"+m+":generateContent",{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":GEM},signal:sig,cache:"no-store",
-        body:JSON.stringify({contents:[{role:"user",parts:[{text:prompt}]}],generationConfig:{temperature:0.4,maxOutputTokens:32000}})});
+        body:JSON.stringify({contents:[{role:"user",parts:[{text:prompt}].concat(images||[])}],generationConfig:{temperature:0.4,maxOutputTokens:32000}})});
       if(r.status===401||r.status===403)throw new Error("gemcle");
       if(r.status===429){
         let t="";try{t=JSON.stringify(await r.json())}catch(e){}
@@ -2063,6 +2098,7 @@ async function flCall(body){
 $("flForm").onsubmit=async e=>{
   e.preventDefault();if(FLS.busy)return;
   if(!CLE){toast("Ouvre d'abord ton carnet avec ta clé.");return}
+  if(flSurPhoto())return flSubmitPhoto();
   if(flSurFiche())return flSubmitFiche();
   const n=(String($("flItem").value).match(/\d+/)||[])[0];
   if(!n){$("flStatus").textContent="Indique le numéro de l'item, par exemple 103.";return}
@@ -2259,7 +2295,15 @@ $("flSend").onclick=async()=>{
   const cards=nvs.length?nvs:s.cards.filter(c=>!c.off);if(!cards.length){$("flAnkiMsg").textContent="Aucune carte cochée.";return}
   const btn=$("flSend");btn.disabled=true;$("flAnkiMsg").textContent="Envoi…";
   try{
-    const r=await fetch(ANKI_API,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({k:CLE,action:"push",deck,cartes:cards.map(c=>({front:flFront(s,c),back:flBack(s,c),tags:flTags(s,c)}))})});
+    const cartes=[];
+    for(const c of cards){
+      let back=flBackTxt(s,c);
+      if(c.corr)back+=`<div style="margin-top:10px;padding:8px 10px;border-left:4px solid #d97706;background:#fff7ed"><b>Correction proposée</b> (à vérifier) : ${esc(c.corr)}</div>`;
+      const u=s.photos?await flCropUrl(s,c):"";
+      if(u)back+=`<div style="margin-top:14px;padding-top:8px;border-top:1px dashed #bbb"><div style="font-size:13px;color:#888">Ma fiche</div><img src="${u}" style="max-width:100%;border-radius:6px"></div>`;
+      cartes.push({front:flFront(s,c),back,tags:flTags(s,c)});
+    }
+    const r=await fetch(ANKI_API,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({k:CLE,action:"push",deck,cartes})});
     const j=await r.json();if(!j.ok)throw new Error(j.erreur||"envoi");
     cards.forEach(c=>{delete c.nv});s.sent=new Date().toISOString();save();renderFlash();
     $("flAnkiMsg").textContent=`${j.ajoutees} carte${j.ajoutees>1?"s":""} envoyée${j.ajoutees>1?"s":""}. Elles arrivent dans « ${deck.replace(/::/g," → ")} » dès qu'Anki est ouvert sur ton ordinateur (vérification toutes les 2 minutes, ou tout de suite avec Outils → Récupérer les cartes du carnet).`;
@@ -2269,12 +2313,330 @@ $("flSend").onclick=async()=>{
 $("flDl").onclick=()=>{
   const s=flCur();if(!s)return;
   const deck=$("flDeck").value.trim()||flDefaultDeck(s);
+  if(s.photos&&s.photos.length)return flDlApkg(s,deck);
   const cell=x=>x.replace(/\t/g," ");
-  const lignes=s.cards.filter(c=>!c.off).map(c=>[cell(flFront(s,c)),cell(flBack(s,c)),flTags(s,c).join(" ")].join("\t"));
+  const lignes=s.cards.filter(c=>!c.off).map(c=>[cell(flFront(s,c)),cell(flBackTxt(s,c)+(c.corr?"<br><i>Correction proposée : "+esc(c.corr)+"</i>":"")),flTags(s,c).join(" ")].join("\t"));
   const txt=["#separator:tab","#html:true","#deck:"+deck,"#tags column:3"].concat(lignes).join("\n")+"\n";
   telecharger(("Anki - "+flSetName(s)).replace(/[\\/:*?"<>|]/g," ").slice(0,90)+".txt",new Blob([txt],{type:"text/plain;charset=utf-8"}));
   $("flAnkiMsg").textContent="Fichier téléchargé : dans Anki, Fichier → Importer, puis choisis ce fichier.";
 };
+function flPromptPhoto(b){
+  const item = String(b.item || '').slice(0, 20).trim();
+  const titre = String(b.titre || '').slice(0, 200).trim();
+  const notion = b.style === 'notion';
+  const couleurs = b.style === 'fiche' || notion;
+  const page = Math.max(1, parseInt(b.page, 10) || 1), pages = Math.max(page, parseInt(b.pages, 10) || 1);
+  const eviter = (Array.isArray(b.eviter) ? b.eviter : []).map(x => String(x).replace(/\s+/g, ' ').slice(0, 200).trim()).filter(Boolean).slice(0, 150);
+  const sujet = (item ? 'Item ' + item : '') + (titre ? (item ? ' : ' : '') + titre : '') || 'fiche de révision';
+  const style = couleurs
+    ? (notion
+      ? '- Recto (q) : UNIQUEMENT le nom de la notion, court (2 à 8 mots), sans numéro ni tournure de question, assez précis pour savoir quoi réciter. Deux cartes n\'ont jamais le même recto.\n'
+      : '- Recto (q) au format « NN. Sujet abrégé (aspect, précision) », numéroté 01., 02.… dans l\'ordre de la fiche.\n')
+      + '- Verso (r) : 2 à 8 points numérotés « 1) », « 2) »… un par ligne, sous-points sur des lignes commençant par « - ». Style télégraphique.\n'
+      + '- Repères de couleur OBLIGATOIRES dans le verso : **notion clé** (rouge), [[chiffre, seuil, fréquence]] (vert), {{examen, molécule, élément à repérer}} (bleu), _(précision secondaire)_ (italique). Pas d\'autre mise en forme, pas de HTML.\n'
+    : '- Question (q) précise et autonome ; réponse (r) de 1 à 4 lignes, listes séparées par « ; », mots-clés en gras avec **mot**.\n';
+  const prompt = 'Tu crées des flashcards Anki en français pour un étudiant en médecine qui prépare l\'EDN. Sujet : « ' + sujet + ' ».\n'
+    + 'Source : les images sont la PHOTO d\'une FICHE DE RÉVISION MANUSCRITE de l\'étudiant (page ' + page + ' sur ' + pages + '). Image 1 = la page entière. Images 2 à 5 = la même page agrandie par quarts pour lire les détails, en millièmes de la page entière : image 2 = quart haut gauche (x 0 à 550, y 0 à 550), image 3 = haut droit (x 450 à 1000, y 0 à 550), image 4 = bas gauche (x 0 à 550, y 450 à 1000), image 5 = bas droit (x 450 à 1000, y 450 à 1000).\n'
+    + 'Lis TOUTE la fiche, y compris les annotations au crayon, les flèches (→ = donne, entraîne ou se complique de), ↑ ↓, Ø (absence ou pas de), & (et), ⚠ (piège), les encadrés et les schémas. Les couleurs de surligneur séparent les rubriques. Utilise UNIQUEMENT le contenu de la fiche : n\'ajoute aucune notion qui n\'y figure pas, garde ses chiffres et ses abréviations. Si un mot est illisible, reformule fidèlement ce qui est sûr sans inventer.\n\n'
+    + 'Règles :\n'
+    + (eviter.length ? '- Ces cartes existent déjà (pages précédentes) : n\'en répète aucune :\n' + eviter.map(x => '  • ' + x).join('\n') + '\n' : '')
+    + '- Fais une carte pour CHAQUE notion de la page, SANS EXCEPTION, dans l\'ordre de lecture de la fiche : chaque bloc, ligne, puce, case de schéma, chiffre, liste, piège ou moyen mnémotechnique doit être interrogé par au moins une carte. Une carte = un bloc cohérent de la fiche (regroupe seulement les éléments d\'une même liste courte). Jamais deux cartes identiques.\n'
+    + style
+    + '- "zone" : rectangle [x0, y0, x1, y1] de la page entière (image 1), en millièmes (0 = bord gauche ou haut, 1000 = bord droit ou bas), qui contient TOUT le passage manuscrit utilisé pour la carte (avec son petit titre de rubrique s\'il est juste au-dessus), sans englober les blocs voisins. Sois précis : ce rectangle sera découpé dans la photo et montré au dos de la carte.\n'
+    + '- "corr" : si un élément de la fiche est faux, imprécis ou dépassé par rapport au collège de la discipline et aux recommandations françaises, une correction courte et factuelle (1 à 2 phrases), sinon "". Ne signale jamais une simple abréviation, une faute d\'orthographe ou un oubli.\n'
+    + '- "rang" vaut "A" ou "B" seulement si la fiche l\'indique, sinon "". "theme" : un mot-clé court (définition, clinique, étiologie, examens, traitement, complications…).\n\n'
+    + 'FORMAT STRICT : une ligne par objet JSON, chacun sur une seule ligne (retours à la ligne du verso écrits \\n), rien d\'autre (pas de texte autour, pas de bloc de code). Première ligne : {"titre_item":"<intitulé de l\'item EDN ou titre de la fiche, court, sans le numéro>"}. Puis une ligne par carte, par exemple :\n'
+    + '{"q":"' + (couleurs ? (notion ? 'Hypothyroïdie fruste' : '01. Hypothyroïdie (définition, fruste)') : 'Comment définir une hypothyroïdie fruste ?') + '","r":"' + (couleurs ? '1) **TSH ↑** [[4 à 10 mUI/l]]\\n2) {{T4L}} **normale**' : '**TSH** entre 4 et 10 mUI/l avec **T4L normale**') + '","zone":[40,60,480,180],"corr":"","rang":"","theme":"définition"}\n'
+    + 'Si les images ne sont pas une fiche de révision lisible, réponds une seule ligne {"erreur":"<explication courte>"}.';
+  return { ok: true, prompt };
+}
+function flLirePhoto(t){
+  const cartes = []; let erreur = null, titre = '';
+  const nb = x => { const n = Number(x); return isFinite(n) ? Math.max(0, Math.min(1000, n)) : null; };
+  for (let l of String(t || '').split('\n')) {
+    l = l.trim().replace(/^```(json)?/, '').replace(/```$/, '').replace(/,$/, '').trim();
+    if (!l.startsWith('{')) continue;
+    try {
+      const o = JSON.parse(l);
+      if (o.titre_item) { titre = String(o.titre_item).replace(/[:\n]/g, ' ').slice(0, 90).trim(); continue; }
+      if (o.erreur) { erreur = String(o.erreur); continue; }
+      if (!(o.q && o.r)) continue;
+      const c = { q: String(o.q), r: String(o.r), rang: o.rang === 'A' || o.rang === 'B' ? o.rang : '', theme: String(o.theme || '').slice(0, 40) };
+      const z = Array.isArray(o.zone) ? o.zone.map(nb) : [];
+      if (z.length === 4 && z.every(v => v !== null)) {
+        const x0 = Math.min(z[0], z[2]), x1 = Math.max(z[0], z[2]), y0 = Math.min(z[1], z[3]), y1 = Math.max(z[1], z[3]);
+        if (x1 - x0 >= 15 && y1 - y0 >= 10) c.z = [x0, y0, x1, y1];
+      }
+      const corr = String(o.corr || '').trim();
+      if (corr) c.corr = corr.slice(0, 500);
+      cartes.push(c);
+    } catch (e) {}
+  }
+  if (cartes.length) return { ok: true, cartes, titre };
+  if (erreur) return { ok: false, erreur: 'refus', message: erreur };
+  return { ok: false, erreur: 'generation' };
+}
+
+const APKG_SCHEMA="\nCREATE TABLE col (\n    id              integer primary key,\n    crt             integer not null,\n    mod             integer not null,\n    scm             integer not null,\n    ver             integer not null,\n    dty             integer not null,\n    usn             integer not null,\n    ls              integer not null,\n    conf            text not null,\n    models          text not null,\n    decks           text not null,\n    dconf           text not null,\n    tags            text not null\n);\nCREATE TABLE notes (\n    id              integer primary key,   /* 0 */\n    guid            text not null,         /* 1 */\n    mid             integer not null,      /* 2 */\n    mod             integer not null,      /* 3 */\n    usn             integer not null,      /* 4 */\n    tags            text not null,         /* 5 */\n    flds            text not null,         /* 6 */\n    sfld            integer not null,      /* 7 */\n    csum            integer not null,      /* 8 */\n    flags           integer not null,      /* 9 */\n    data            text not null          /* 10 */\n);\nCREATE TABLE cards (\n    id              integer primary key,   /* 0 */\n    nid             integer not null,      /* 1 */\n    did             integer not null,      /* 2 */\n    ord             integer not null,      /* 3 */\n    mod             integer not null,      /* 4 */\n    usn             integer not null,      /* 5 */\n    type            integer not null,      /* 6 */\n    queue           integer not null,      /* 7 */\n    due             integer not null,      /* 8 */\n    ivl             integer not null,      /* 9 */\n    factor          integer not null,      /* 10 */\n    reps            integer not null,      /* 11 */\n    lapses          integer not null,      /* 12 */\n    left            integer not null,      /* 13 */\n    odue            integer not null,      /* 14 */\n    odid            integer not null,      /* 15 */\n    flags           integer not null,      /* 16 */\n    data            text not null          /* 17 */\n);\nCREATE TABLE revlog (\n    id              integer primary key,\n    cid             integer not null,\n    usn             integer not null,\n    ease            integer not null,\n    ivl             integer not null,\n    lastIvl         integer not null,\n    factor          integer not null,\n    time            integer not null,\n    type            integer not null\n);\nCREATE TABLE graves (\n    usn             integer not null,\n    oid             integer not null,\n    type            integer not null\n);\nCREATE INDEX ix_notes_usn on notes (usn);\nCREATE INDEX ix_cards_usn on cards (usn);\nCREATE INDEX ix_revlog_usn on revlog (usn);\nCREATE INDEX ix_cards_nid on cards (nid);\nCREATE INDEX ix_cards_sched on cards (did, queue, due);\nCREATE INDEX ix_revlog_cid on revlog (cid);\nCREATE INDEX ix_notes_csum on notes (csum);\n";
+const APKG_COL="\nINSERT INTO col VALUES(\n    null,\n    1411124400,\n    1425279151694,\n    1425279151690,\n    11,\n    0,\n    0,\n    0,\n    '{\n        \"activeDecks\": [\n            1\n        ],\n        \"addToCur\": true,\n        \"collapseTime\": 1200,\n        \"curDeck\": 1,\n        \"curModel\": \"1425279151691\",\n        \"dueCounts\": true,\n        \"estTimes\": true,\n        \"newBury\": true,\n        \"newSpread\": 0,\n        \"nextPos\": 1,\n        \"sortBackwards\": false,\n        \"sortType\": \"noteFld\",\n        \"timeLim\": 0\n    }',\n    '{}',\n    '{\n        \"1\": {\n            \"collapsed\": false,\n            \"conf\": 1,\n            \"desc\": \"\",\n            \"dyn\": 0,\n            \"extendNew\": 10,\n            \"extendRev\": 50,\n            \"id\": 1,\n            \"lrnToday\": [\n                0,\n                0\n            ],\n            \"mod\": 1425279151,\n            \"name\": \"Default\",\n            \"newToday\": [\n                0,\n                0\n            ],\n            \"revToday\": [\n                0,\n                0\n            ],\n            \"timeToday\": [\n                0,\n                0\n            ],\n            \"usn\": 0\n        }\n    }',\n    '{\n        \"1\": {\n            \"autoplay\": true,\n            \"id\": 1,\n            \"lapse\": {\n                \"delays\": [\n                    10\n                ],\n                \"leechAction\": 0,\n                \"leechFails\": 8,\n                \"minInt\": 1,\n                \"mult\": 0\n            },\n            \"maxTaken\": 60,\n            \"mod\": 0,\n            \"name\": \"Default\",\n            \"new\": {\n                \"bury\": true,\n                \"delays\": [\n                    1,\n                    10\n                ],\n                \"initialFactor\": 2500,\n                \"ints\": [\n                    1,\n                    4,\n                    7\n                ],\n                \"order\": 1,\n                \"perDay\": 20,\n                \"separate\": true\n            },\n            \"replayq\": true,\n            \"rev\": {\n                \"bury\": true,\n                \"ease4\": 1.3,\n                \"fuzz\": 0.05,\n                \"ivlFct\": 1,\n                \"maxIvl\": 36500,\n                \"minSpace\": 1,\n                \"perDay\": 100\n            },\n            \"timer\": 0,\n            \"usn\": 0\n        }\n    }',\n    '{}'\n);\n";
+/* ---------- export .apkg (paquet Anki avec images), construit dans le navigateur ---------- */
+const APKG_MID=1874032990;
+const APKG_CSS=".card{font-family:-apple-system,Helvetica,Arial,sans-serif;font-size:19px;line-height:1.45;text-align:left;color:#1d1d1f;background:#fff;max-width:720px;margin:0 auto;padding:8px}.nightMode.card,.night_mode .card{color:#eee;background:#1e1e1e}.q{font-weight:600}.fiche{margin-top:14px;padding-top:8px;border-top:1px dashed #bbb}.fiche .lbl{font-size:13px;color:#888;margin-bottom:4px}.fiche img{max-width:100%;border-radius:6px}.corr{margin-top:10px;padding:8px 10px;border-left:4px solid #d97706;background:#fff7ed;font-size:16px}.nightMode .corr,.night_mode .corr{background:#3a2a14}";
+function apkgModel(){
+  const fld=(name,ord)=>({name,ord,font:"Arial",media:[],rtl:false,size:20,sticky:false});
+  return {css:APKG_CSS,did:1,flds:[fld("Recto",0),fld("Verso",1),fld("Correction",2),fld("Fiche",3)],id:String(APKG_MID),
+    latexPost:"\\end{document}",latexPre:"\\documentclass[12pt]{article}\n\\special{papersize=3in,5in}\n\\usepackage[utf8]{inputenc}\n\\usepackage{amssymb,amsmath}\n\\pagestyle{empty}\n\\setlength{\\parindent}{0in}\n\\begin{document}\n",
+    latexsvg:false,mod:Math.floor(Date.now()/1000),name:"Carnet - Fiche avec extrait",req:[[0,"all",[0]]],sortf:0,tags:[],
+    tmpls:[{name:"Carte 1",qfmt:'<div class="q">{{Recto}}</div>',afmt:'{{FrontSide}}<hr id="answer">{{Verso}}{{#Correction}}<div class="corr">{{Correction}}</div>{{/Correction}}{{#Fiche}}<div class="fiche"><div class="lbl">Ma fiche</div>{{Fiche}}</div>{{/Fiche}}',ord:0,bafmt:"",bqfmt:"",bfont:"",bsize:0,did:null}],
+    type:0,usn:-1,vers:[]};
+}
+function apkgDeckId(name){let h=0;for(const ch of String(name))h=(h*31+ch.charCodeAt(0))%1000000000;return 1500000000000+h}
+function apkgGuid(str){let h1=0x811c9dc5,h2=0x1234567;for(const ch of String(str)){const c=ch.charCodeAt(0);h1=Math.imul(h1^c,16777619)>>>0;h2=Math.imul(h2^c,2246822507)>>>0}return (h1.toString(36)+h2.toString(36)).slice(0,12)}
+/* notes : [{recto, verso, corr, img (Uint8Array|null), tags[]}] ; renvoie un Blob .apkg */
+async function apkgBuild(SQL,JSZip,deckName,notes,prefix){
+  const db=new SQL.Database();
+  db.run(APKG_SCHEMA);db.run(APKG_COL);
+  const did=apkgDeckId(deckName),now=Math.floor(Date.now()/1000);
+  const decks=JSON.parse(db.exec("SELECT decks FROM col")[0].values[0][0]);
+  decks[String(did)]={collapsed:false,conf:1,desc:"",dyn:0,extendNew:0,extendRev:50,id:did,lrnToday:[0,0],mod:now,name:deckName,newToday:[0,0],revToday:[0,0],timeToday:[0,0],usn:-1};
+  const models=JSON.parse(db.exec("SELECT models FROM col")[0].values[0][0]);
+  const m=apkgModel();m.did=did;models[String(APKG_MID)]=m;
+  db.run("UPDATE col SET decks=?, models=?",[JSON.stringify(decks),JSON.stringify(models)]);
+  const zip=new JSZip(),media={};let id=Date.now(),mi=0;
+  notes.forEach((n,i)=>{
+    let fiche="";
+    if(n.img){const fn=(prefix||"fiche")+"_"+(i+1)+".jpg";media[String(mi)]=fn;zip.file(String(mi),n.img);mi++;fiche='<img src="'+fn+'">'}
+    const flds=[n.recto,n.verso,n.corr||"",fiche].join("\x1f");
+    const sfld=String(n.recto).replace(/<[^>]+>/g,"").slice(0,200);
+    const nid=id++;
+    db.run("INSERT INTO notes VALUES(?,?,?,?,?,?,?,?,?,?,?)",[nid,apkgGuid(deckName+"|"+n.recto+"|"+i),APKG_MID,now,-1," "+(n.tags||[]).join(" ")+" ",flds,sfld,0,0,""]);
+    db.run("INSERT INTO cards VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",[id++,nid,did,0,now,-1,0,0,i,0,0,0,0,0,0,0,0,""]);
+  });
+  zip.file("collection.anki2",db.export());db.close();
+  zip.file("media",JSON.stringify(media));
+  return zip.generateAsync({type:"blob",mimeType:"application/octet-stream"});
+}
+/* ---------- Photo de ma fiche : Claude (ou Gemini) lit la photo, une carte par notion, et l'extrait de la fiche au dos ----------
+   La photo est rangée dans le Google Drive du carnet (même route que les fichiers LCA) ; chaque carte garde seulement
+   la zone de la page (en millièmes), l'extrait est découpé à l'affichage et à l'export. */
+const PHOTO_API="https://margauxbouriez2.app.n8n.cloud/webhook/carnet-flashcards-photo";
+const FLP={img:{},wait:{},crop:{},zone:null};
+FLS.photos=[];
+function flSurPhoto(){return $("flKind").value!=="qcm"&&$("flSrc").value==="photo"}
+async function flLoadImg(src){
+  try{return await createImageBitmap(src,{imageOrientation:"from-image"})}
+  catch(e){const u=URL.createObjectURL(src),im=new Image();im.src=u;await im.decode();return im}
+}
+/* page redressée (rotation choisie) et réduite : 2400 px de côté au plus */
+function flRotCanvas(src,rot,max){
+  const s=Math.min(1,max/Math.max(src.width,src.height)),W=Math.round(src.width*s),H=Math.round(src.height*s);
+  const q=rot%180!==0,cv=document.createElement("canvas");cv.width=q?H:W;cv.height=q?W:H;
+  const x=cv.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,cv.width,cv.height);
+  x.translate(cv.width/2,cv.height/2);x.rotate(rot*Math.PI/180);x.drawImage(src,-W/2,-H/2,W,H);return cv;
+}
+function flPart(cv,a,b,c,d,max,q){
+  const sx=a*cv.width,sy=b*cv.height,sw=(c-a)*cv.width,sh=(d-b)*cv.height,k=Math.min(1,max/Math.max(sw,sh));
+  const o=document.createElement("canvas");o.width=Math.max(1,Math.round(sw*k));o.height=Math.max(1,Math.round(sh*k));
+  const x=o.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,o.width,o.height);x.drawImage(cv,sx,sy,sw,sh,0,0,o.width,o.height);
+  return o.toDataURL("image/jpeg",q||.85);
+}
+/* image 1 = page entière ; images 2 à 5 = quarts agrandis (avec un chevauchement de 10 %) pour lire l'écriture */
+function flPhotoParts(cv){return [[0,0,1,1],[0,0,.55,.55],[.45,0,1,.55],[0,.45,.55,1],[.45,.45,1,1]].map(r=>flPart(cv,r[0],r[1],r[2],r[3],1568))}
+function renderPhotoList(){
+  const L=FLS.photos;
+  $("flImgName").textContent=L.length?L.length+" page"+(L.length>1?"s":"")+" · vérifie qu'elles sont à l'endroit (bouton ⟳), dans l'ordre de ta fiche":"Une photo par page, bien à plat, nette et entière. Tu peux en ajouter plusieurs.";
+  $("flPhotoList").innerHTML=L.map((p,i)=>`<div class="fl-ph"><img src="${p.thumb}" alt="Page ${i+1}"><div class="bar"><span>Page ${i+1}</span><span><button type="button" data-flphrot="${i}" aria-label="Tourner la page ${i+1}" title="Tourner">⟳</button><button type="button" data-flphrm="${i}" aria-label="Retirer la page ${i+1}" title="Retirer">×</button></span></div></div>`).join("");
+}
+async function flPhotoThumb(p){p.thumb=flRotCanvas(p.src,p.rot,240).toDataURL("image/jpeg",.7)}
+$("flImg").onchange=async()=>{
+  const fs=[...$("flImg").files];$("flImg").value="";
+  for(const f of fs){
+    if(!/^image\//.test(f.type)&&!/\.(jpe?g|png|webp|heic|heif)$/i.test(f.name))continue;
+    try{const src=await flLoadImg(f);const p={name:f.name,src,rot:0};await flPhotoThumb(p);FLS.photos.push(p)}
+    catch(e){$("flStatus").textContent="« "+f.name+" » n'a pas pu être ouverte. Essaie en JPEG ou en PNG."}
+  }
+  renderPhotoList();
+};
+$("flPhotoList").onclick=async e=>{
+  const r=e.target.closest("[data-flphrot]"),x=e.target.closest("[data-flphrm]");
+  if(r){const p=FLS.photos[+r.dataset.flphrot];if(!p)return;p.rot=(p.rot+90)%360;await flPhotoThumb(p);renderPhotoList()}
+  if(x){FLS.photos.splice(+x.dataset.flphrm,1);renderPhotoList()}
+};
+async function flPhotoUpload(cv,titre,page){
+  const data=cv.toDataURL("image/jpeg",.82);
+  const nom=("Carnet fiche - "+titre).replace(/[\\/:*?"<>|]+/g," ").slice(0,90)+" - page "+page+".jpg";
+  const r=await fetch(FILE_API,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({k:CLE,action:"upload",mime:"image/jpeg",nom,data})});
+  const j=await r.json();if(!j.ok||!j.id)throw new Error(j.erreur||"depot");return j.id;
+}
+async function flCallPhoto(body){
+  const sig=FLS.ctl.signal;
+  const r=await fetch(PHOTO_API,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(Object.assign({k:CLE},body)),signal:sig,cache:"no-store"});
+  if(!r.ok)throw new Error("HTTP "+r.status);
+  const j=await r.json();
+  if(!j||!j.job)return j;
+  const fin=Date.now()+900000;
+  while(Date.now()<fin){
+    await flPause(6000,sig);
+    try{
+      const q=await fetch(FLASH_RES,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({k:CLE,job:j.job}),signal:sig,cache:"no-store"});
+      if(!q.ok)continue;
+      const t=await q.json();
+      if(t&&t.erreur==="cle")return t;
+      if(t&&t.fini)return t.reponse;
+    }catch(e){if(e.name==="AbortError")throw e}
+  }
+  throw new Error("delai");
+}
+async function gemPhoto(body){
+  const parts=body.images.map(d=>({inline_data:{mime_type:"image/jpeg",data:String(d).split(",")[1]}}));
+  return flLirePhoto(await gemTexte(flPromptPhoto(body).prompt,FLS.ctl.signal,parts));
+}
+async function flSubmitPhoto(){
+  const L=FLS.photos.slice();
+  if(!L.length){$("flStatus").textContent="Ajoute d'abord la photo de ta fiche (une photo par page).";return}
+  const n=(String($("flItem").value).match(/\d+/)||[])[0]||"",c=n?flCourse(n):null;
+  const titre=(c&&c.name)||"";
+  const style=$("flStyle").value;try{localStorage.setItem("carnet-fl-style",style)}catch(e){}
+  const college=$("flCol").value.trim()||(c&&c.subjects[0])||"";
+  FLS.ctl=new AbortController();const to=setTimeout(()=>FLS.ctl&&FLS.ctl.abort(),3600000);
+  flBusy(true,"Préparation de la photo…");
+  const pages=[],cartes=[];let titreIA="",ratees=0,horsLigne=0,refus="";
+  try{
+    for(let i=0;i<L.length;i++){
+      const N=L.length>1?`Page ${i+1}/${L.length} : `:"";
+      flProgress(N+"préparation de la photo…");
+      const cv=flRotCanvas(L[i].src,L[i].rot,2400);
+      const images=flPhotoParts(cv);
+      flProgress(N+"enregistrement de la photo dans ton Drive…");
+      let id="";try{id=await flPhotoUpload(cv,titre||L[0].name.replace(/\.[a-z0-9]+$/i,""),i+1)}catch(e){if(e.name==="AbortError")throw e}
+      if(!id){id="local-"+Date.now().toString(36)+i;horsLigne++}
+      FLP.img[id]=cv;pages.push({id,w:cv.width,h:cv.height});
+      flProgress(N+flIA()+" lit ta fiche et rédige les cartes (une à trois minutes)…");
+      const body={item:n,titre,style,page:i+1,pages:L.length,images,eviter:cartes.map(x=>x.q).slice(-150)};
+      const j=GEM?await gemPhoto(body):await flCallPhoto(body);
+      if(j&&j.erreur==="cle"){$("flStatus").textContent="Clé du carnet refusée : rouvre le carnet avec ton lien.";return}
+      if(j&&j.ok&&Array.isArray(j.cartes)&&j.cartes.length){j.cartes.forEach(x=>{x.ph=i;cartes.push(x)});if(j.titre&&!titreIA)titreIA=j.titre}
+      else{ratees++;if(j&&j.erreur==="refus"&&j.message)refus=j.message}
+    }
+    if(!cartes.length){
+      $("flStatus").textContent=refus?refus:GEM?"Gemini n'a pas pu lire la photo. Vérifie qu'elle est nette et à l'endroit, puis réessaie.":"Claude n'a pas pu lire la photo. Si ça se répète, les crédits IA de n8n sont peut-être épuisés : ajoute une clé Gemini gratuite dans « Générateur gratuit (Gemini) » ci-dessous et relance.";
+      return;
+    }
+    const s={id:"k"+Date.now().toString(36),item:n,titre:titre||titreIA||"Ma fiche",college,src:"d'après la photo de ma fiche ("+L.length+" page"+(L.length>1?"s":"")+")",style,fiche:true,photo:true,photos:pages,d:new Date().toISOString(),cards:cartes};
+    s.deck=flDefaultDeck(s);
+    state.flash.unshift(s);if(state.flash.length>40)state.flash.length=40;FLS.cur=s.id;
+    FLS.photos=[];renderPhotoList();
+    const nc=cartes.filter(x=>x.corr).length;
+    $("flStatus").textContent=`${cartes.length} cartes prêtes sur ta fiche, avec l'extrait de la fiche au dos de chacune${nc?` ; ${nc} correction${nc>1?"s":""} proposée${nc>1?"s":""} (en orange, à vérifier dans le collège)`:""}. Si un extrait est mal cadré, touche « Recadrer l'extrait ».`
+      +(ratees?` ${ratees} page${ratees>1?"s n'ont":" n'a"} pas pu être lue${ratees>1?"s":""} : relance-la${ratees>1?"s":""} seule${ratees>1?"s":""}.`:"")
+      +(horsLigne?" La photo n'a pas pu être enregistrée dans ton Drive : les extraits ne s'afficheront que sur cet appareil tant que la page reste ouverte. Télécharge le paquet pour Anki maintenant.":"");
+    save();
+  }catch(err){$("flStatus").textContent=err&&err.name==="AbortError"?"Génération arrêtée.":flErrMsg(err)}
+  finally{clearTimeout(to);FLS.ctl=null;flBusy(false)}
+}
+/* ----- extraits : chargés depuis le Drive du carnet, découpés selon la zone de la carte ----- */
+async function flPageSrc(s,ph){
+  const p=(s.photos||[])[ph||0];if(!p)return null;
+  if(FLP.img[p.id])return FLP.img[p.id];
+  if(/^local-/.test(p.id)||!CLE)return null;
+  if(!FLP.wait[p.id])FLP.wait[p.id]=(async()=>{
+    const r=await fetch(FILE_API,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({k:CLE,action:"get",id:p.id})});
+    if(!r.ok||/json/.test(r.headers.get("content-type")||""))throw new Error("get");
+    return FLP.img[p.id]=await flLoadImg(await r.blob());
+  })().catch(()=>{delete FLP.wait[p.id];return null});
+  return FLP.wait[p.id];
+}
+async function flCropCanvas(s,c,max){
+  if(!c.z)return null;
+  const src=await flPageSrc(s,c.ph);if(!src)return null;
+  const W=src.width,H=src.height,pad=12;
+  const x0=Math.max(0,c.z[0]-pad)/1000*W,y0=Math.max(0,c.z[1]-pad)/1000*H,x1=Math.min(1000,c.z[2]+pad)/1000*W,y1=Math.min(1000,c.z[3]+pad)/1000*H;
+  const sw=x1-x0,sh=y1-y0,k=Math.min(1,max/sw),o=document.createElement("canvas");
+  o.width=Math.max(1,Math.round(sw*k));o.height=Math.max(1,Math.round(sh*k));
+  const x=o.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,o.width,o.height);x.drawImage(src,x0,y0,sw,sh,0,0,o.width,o.height);
+  return o;
+}
+async function flCropUrl(s,c){
+  if(!c.z)return "";
+  const key=s.id+"|"+(c.ph||0)+"|"+c.z.join(",");
+  if(FLP.crop[key])return FLP.crop[key];
+  const o=await flCropCanvas(s,c,900);if(!o)return "";
+  return FLP.crop[key]=o.toDataURL("image/jpeg",.85);
+}
+function flHydrate(){
+  $("flCards").querySelectorAll("img[data-flcrop]:not([data-ld])").forEach(async im=>{
+    im.dataset.ld="1";
+    const s=state.flash.find(x=>x.id===im.dataset.flcrop),c=s&&s.cards[+im.dataset.flci];
+    const u=c?await flCropUrl(s,c):"";
+    if(u)im.src=u;else{const b=im.closest(".fl-extrait");if(b){b.classList.add("vide");const t=b.querySelector(".fl-xt");if(t)t.textContent="Extrait indisponible (photo introuvable sur cet appareil)"}}
+  });
+}
+new MutationObserver(flHydrate).observe($("flCards"),{childList:true,subtree:true});
+/* ----- recadrer l'extrait d'une carte ----- */
+function flZoneDraw(){
+  const Z=FLP.zone;if(!Z||!Z.src)return;
+  const cv=$("flZoneCv"),x=cv.getContext("2d");
+  x.drawImage(Z.src,0,0,cv.width,cv.height);
+  if(Z.r){const[a,b,c,d]=Z.r;x.fillStyle="rgba(10,15,30,.35)";x.fillRect(0,0,cv.width,cv.height);
+    x.drawImage(Z.src,a/1000*Z.src.width,b/1000*Z.src.height,(c-a)/1000*Z.src.width,(d-b)/1000*Z.src.height,a/1000*cv.width,b/1000*cv.height,(c-a)/1000*cv.width,(d-b)/1000*cv.height);
+    x.strokeStyle="#e8590c";x.lineWidth=3;x.strokeRect(a/1000*cv.width,b/1000*cv.height,(c-a)/1000*cv.width,(d-b)/1000*cv.height)}
+}
+async function flZoneOpen(i){
+  const s=flCur(),c=s&&s.cards[i];if(!c||!s.photos)return;
+  FLP.zone={sid:s.id,i,ph:c.ph||0,r:c.z?c.z.slice():null,src:null};
+  $("flZonePage").hidden=s.photos.length<2;
+  $("flZoneMsg").textContent="Chargement de la photo…";$("flZoneDlg").hidden=false;
+  await flZoneLoad();
+}
+async function flZoneLoad(){
+  const Z=FLP.zone,s=state.flash.find(x=>x.id===Z.sid);
+  const src=await flPageSrc(s,Z.ph);
+  if(!src){$("flZoneMsg").textContent="La photo de cette page n'est pas disponible sur cet appareil.";return}
+  Z.src=src;const cv=$("flZoneCv"),k=Math.min(1,1600/src.width);cv.width=Math.round(src.width*k);cv.height=Math.round(src.height*k);
+  $("flZoneMsg").textContent="Trace un rectangle sur la photo autour du passage de cette carte"+(s.photos.length>1?` (page ${Z.ph+1}/${s.photos.length})`:"")+".";
+  flZoneDraw();
+}
+(()=>{
+  const cv=$("flZoneCv");let d=null;
+  const pt=e=>{const r=cv.getBoundingClientRect();return[Math.max(0,Math.min(1000,(e.clientX-r.left)/r.width*1000)),Math.max(0,Math.min(1000,(e.clientY-r.top)/r.height*1000))]};
+  cv.addEventListener("pointerdown",e=>{if(!FLP.zone||!FLP.zone.src)return;d=pt(e);cv.setPointerCapture(e.pointerId);e.preventDefault()});
+  cv.addEventListener("pointermove",e=>{if(!d)return;const p=pt(e);FLP.zone.r=[Math.min(d[0],p[0]),Math.min(d[1],p[1]),Math.max(d[0],p[0]),Math.max(d[1],p[1])];flZoneDraw()});
+  const fin=()=>{d=null};cv.addEventListener("pointerup",fin);cv.addEventListener("pointercancel",fin);
+})();
+$("flZoneClose").onclick=()=>{$("flZoneDlg").hidden=true;FLP.zone=null};
+$("flZoneDlg").onclick=e=>{if(e.target.id==="flZoneDlg"){$("flZoneDlg").hidden=true;FLP.zone=null}};
+$("flZonePage").onclick=async()=>{const Z=FLP.zone,s=Z&&state.flash.find(x=>x.id===Z.sid);if(!s)return;Z.ph=(Z.ph+1)%s.photos.length;Z.r=null;Z.src=null;await flZoneLoad()};
+$("flZoneOk").onclick=()=>{
+  const Z=FLP.zone,s=Z&&state.flash.find(x=>x.id===Z.sid),c=s&&s.cards[Z.i];
+  if(!c||!Z.r||Z.r[2]-Z.r[0]<8||Z.r[3]-Z.r[1]<5){$("flZoneMsg").textContent="Trace d'abord un rectangle sur la photo.";return}
+  c.z=Z.r.map(v=>Math.round(v));c.ph=Z.ph;$("flZoneDlg").hidden=true;FLP.zone=null;save();renderFlash();
+};
+document.addEventListener("click",e=>{const b=e.target.closest&&e.target.closest("[data-flzone]");if(b){e.stopPropagation();flZoneOpen(+b.dataset.flzone)}},true);
+/* ----- export : extraits en JPEG (envoi Anki : intégrés à la carte ; téléchargement : paquet .apkg avec ses images) ----- */
+async function flCropBytes(s,c){
+  const o=await flCropCanvas(s,c,900);if(!o)return null;
+  const b=await new Promise(ok=>o.toBlob(ok,"image/jpeg",.85));return b?new Uint8Array(await b.arrayBuffer()):null;
+}
+function flLoadScript(src){return new Promise((ok,ko)=>{const s=document.createElement("script");s.src=src;s.onload=ok;s.onerror=ko;document.head.appendChild(s)})}
+async function flApkgLibs(){
+  if(!window.initSqlJs)await flLoadScript("https://cdn.jsdelivr.net/npm/sql.js@1.13.0/dist/sql-wasm.js");
+  if(!window.JSZip)await flLoadScript("https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js");
+  if(!FLP.SQL)FLP.SQL=await window.initSqlJs({locateFile:f=>"https://cdn.jsdelivr.net/npm/sql.js@1.13.0/dist/"+f});
+  return [FLP.SQL,window.JSZip];
+}
+async function flDlApkg(s,deck){
+  const cards=s.cards.filter(c=>!c.off);if(!cards.length){$("flAnkiMsg").textContent="Aucune carte cochée.";return}
+  $("flAnkiMsg").textContent="Préparation du paquet Anki avec les extraits de ta fiche…";
+  try{
+    const[SQL,JSZip]=await flApkgLibs();
+    const notes=[];let sans=0;
+    for(const c of cards){const img=c.z?await flCropBytes(s,c):null;if(c.z&&!img)sans++;notes.push({recto:flFront(s,c),verso:flBackTxt(s,c),corr:c.corr?"<b>Correction proposée</b> (à vérifier) : "+esc(c.corr):"",img,tags:flTags(s,c)})}
+    const pre="carnet_"+s.id.replace(/[^a-z0-9]/gi,"");
+    const blob=await apkgBuild(SQL,JSZip,deck,notes,pre);
+    telecharger(("Anki - "+flSetName(s)).replace(/[\\/:*?"<>|]/g," ").slice(0,90)+".apkg",blob);
+    $("flAnkiMsg").textContent=`Paquet téléchargé (${notes.length} cartes, rangées dans « ${deck.replace(/::/g," → ")} »). Ouvre le fichier .apkg : Anki l'importe avec les extraits de ta fiche.`+(sans?` ${sans} carte${sans>1?"s":""} sans extrait (photo indisponible sur cet appareil).`:"");
+  }catch(err){$("flAnkiMsg").textContent="Le paquet n'a pas pu être préparé. Vérifie ta connexion et réessaie."}
+}
 /* ---------- Imagerie : cas d'entraînement (images libres de droits, Wikimedia Commons) ---------- */
 const IMG_REG=["Neuro","Thorax","Abdomen","Gynéco-obstétrique","Ostéo-articulaire"];
 const IMG_MOD=["Radiographie","Scanner (TDM)","IRM","Échographie","Mammographie"];
