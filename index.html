@@ -2022,6 +2022,7 @@ async function gemModeles(sig){
   return GEMS.modeles;
 }
 async function gemTexte(prompt,sig,images){
+  GEMS.detail="";
   const modeles=(await gemModeles(sig)).filter(m=>!GEMS.epuise[m]);
   if(!modeles.length)throw new Error("gemquota");
   for(const m of modeles){
@@ -2029,21 +2030,30 @@ async function gemTexte(prompt,sig,images){
       /* offre gratuite : quelques requêtes par minute, on espace les appels */
       const attente=GEMS.dernier+13000-Date.now();if(attente>0)await flPause(attente,sig);
       GEMS.dernier=Date.now();
-      const r=await fetch(GEM_API+"models/"+m+":generateContent",{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":GEM},signal:sig,cache:"no-store",
-        body:JSON.stringify({contents:[{role:"user",parts:[{text:prompt}].concat(images||[])}],generationConfig:{temperature:0.4,maxOutputTokens:32000}})});
-      if(r.status===401||r.status===403)throw new Error("gemcle");
+      let r;
+      try{
+        r=await fetch(GEM_API+"models/"+m+":generateContent",{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":GEM},signal:sig,cache:"no-store",
+          body:JSON.stringify({contents:[{role:"user",parts:[{text:prompt}].concat(images||[])}],generationConfig:{temperature:0.4,maxOutputTokens:32000}})});
+      }catch(e){
+        /* connexion coupée (réseau, écran verrouillé, appli en arrière-plan) : on réessaie */
+        if(e.name==="AbortError")throw e;
+        GEMS.detail="connexion à Google coupée ("+(e.message||e.name)+")";await flPause(5000,sig);continue;
+      }
+      const lireErr=async()=>{let t="";try{t=JSON.stringify(await r.json())}catch(e){}const g=(t.match(/"message":"((?:[^"\\]|\\.)*)"/)||[])[1];GEMS.detail=m+" : HTTP "+r.status+(g?" · "+g.slice(0,160):"");return t};
+      if(r.status===401||r.status===403){await lireErr();throw new Error("gemcle")}
       if(r.status===429){
-        let t="";try{t=JSON.stringify(await r.json())}catch(e){}
-        if(/PerDay|per day|daily/i.test(t)){gemEpuise(m);break}
+        const t=await lireErr();
+        if(/PerDay|per day|daily|limit"?: ?0\b/i.test(t)){gemEpuise(m);break}
         await flPause(30000,sig);continue;
       }
-      if(r.status===404||r.status===400){let t="";try{t=JSON.stringify(await r.json())}catch(e){}if(/API key|API_KEY/i.test(t))throw new Error("gemcle");break}
-      if(r.status>=500){await flPause(8000,sig);continue}
-      if(!r.ok)throw new Error("HTTP "+r.status);
+      if(r.status===404||r.status===400){const t=await lireErr();if(/API key|API_KEY/i.test(t))throw new Error("gemcle");break}
+      if(r.status>=500){await lireErr();await flPause(8000,sig);continue}
+      if(!r.ok){await lireErr();throw new Error("HTTP "+r.status)}
       const j=await r.json();
       const c=(j.candidates||[])[0];
       const txt=c&&c.content&&(c.content.parts||[]).filter(p=>!p.thought).map(p=>p.text||"").join("");
       if(txt)return txt;
+      GEMS.detail=m+" : réponse vide"+(c&&c.finishReason?" ("+c.finishReason+")":j.promptFeedback&&j.promptFeedback.blockReason?" (bloquée : "+j.promptFeedback.blockReason+")":"");
       break;
     }
   }
@@ -2087,7 +2097,8 @@ function flErrMsg(err){
   if(m==="cle")return "Clé du carnet refusée : rouvre le carnet avec ton lien.";
   if(m==="gemcle")return "Ta clé Gemini est refusée par Google : vérifie-la dans « Générateur gratuit (Gemini) » ci-dessus.";
   if(m==="gemquota")return "Le quota gratuit Gemini du jour est atteint : réessaie demain (il se remet à zéro chaque nuit).";
-  return GEM?"Gemini ne répond pas. Vérifie ta connexion et réessaie dans une minute.":"Le générateur ne répond pas. Vérifie ta connexion et réessaie.";
+  const det=(GEM&&GEMS.detail)||(m&&!/^HTTP|^delai$/.test(m)?m:"")||m||"";
+  return (GEM?"Gemini ne répond pas. Garde la page ouverte au premier plan pendant la génération (sur téléphone, verrouiller l'écran ou changer d'appli coupe la connexion), puis réessaie.":"Le générateur ne répond pas. Vérifie ta connexion et réessaie.")+(det?" Détail : "+det:"");
 }
 async function flCall(body){
   const sig=FLS.ctl.signal;
@@ -2534,7 +2545,7 @@ async function flSubmitPhoto(){
       else{ratees++;if(j&&j.erreur==="refus"&&j.message)refus=j.message}
     }
     if(!cartes.length){
-      $("flStatus").textContent=refus?refus:GEM?"Gemini n'a pas pu lire la photo. Vérifie qu'elle est nette et à l'endroit, puis réessaie.":"Claude n'a pas pu lire la photo. Si ça se répète, les crédits IA de n8n sont peut-être épuisés : ajoute une clé Gemini gratuite dans « Générateur gratuit (Gemini) » ci-dessous et relance.";
+      $("flStatus").textContent=refus?refus:GEM?"Gemini n'a pas pu lire la photo. Vérifie qu'elle est nette et à l'endroit, puis réessaie."+(GEMS.detail?" Détail : "+GEMS.detail:""):"Claude n'a pas pu lire la photo. Si ça se répète, les crédits IA de n8n sont peut-être épuisés : ajoute une clé Gemini gratuite dans « Générateur gratuit (Gemini) » ci-dessous et relance.";
       return;
     }
     const s={id:"k"+Date.now().toString(36),item:n,titre:titre||titreIA||"Ma fiche",college,src:"d'après la photo de ma fiche ("+L.length+" page"+(L.length>1?"s":"")+")",style,fiche:true,photo:true,photos:pages,d:new Date().toISOString(),cards:cartes};
