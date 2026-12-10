@@ -2688,7 +2688,7 @@ function renderFP(){
   $("fpItems").innerHTML=state.courses.map(c=>`<option value="${esc(label(c))}"></option>`).join("");
   $("fpList").innerHTML=L.length?L.map(c=>{const P=fpOf(c);return `<div class="fp-item"><div class="fp-head"><b>${esc(label(c))}</b><span class="num">${P.length} page${P.length>1?"s":""}</span></div>
     <div class="fl-photos">${P.map((p,i)=>`<div class="fl-ph"><img data-fpthumb="${esc(p.id)}" data-fpr="${p.rot||0}" alt="Page ${i+1}"><div class="bar"><span>Page ${i+1}</span><span><button type="button" data-fprot="${esc(c.id)}|${i}" aria-label="Tourner la page ${i+1}" title="Tourner">⟳</button><button type="button" data-fprm="${esc(c.id)}|${i}" aria-label="Retirer la page ${i+1}" title="Retirer">×</button></span></div></div>`).join("")}</div>
-    <div class="qz-actions"><button class="btn primary" type="button" data-fpgo="${esc(c.id)}">Faire les flashcards</button><label class="btn">Ajouter des pages<input type="file" accept="image/*" multiple data-fpadd="${esc(c.id)}" hidden></label></div></div>`}).join(""):'<div class="empty">Aucune photo pour l\'instant : choisis un cours, puis ajoute les photos de ta fiche.</div>';
+    <div class="qz-actions"><button class="btn primary" type="button" data-fpgo="${esc(c.id)}">Faire les flashcards</button><button class="btn" type="button" data-fpclaude="${esc(c.id)}">Demander à Claude</button><label class="btn">Ajouter des pages<input type="file" accept="image/*" multiple data-fpadd="${esc(c.id)}" hidden></label></div></div>`}).join(""):'<div class="empty">Aucune photo pour l\'instant : choisis un cours, puis ajoute les photos de ta fiche.</div>';
   setTimeout(()=>$("fpList").querySelectorAll("img[data-fpthumb]:not([src])").forEach(async im=>{
     const id=im.dataset.fpthumb,rot=+im.dataset.fpr||0,k=id+"@"+rot;
     if(!FLP.thumb[k]){const raw=await flRawImg(id);if(!raw){im.alt="Photo indisponible";return}FLP.thumb[k]=flRotCanvas(raw,rot,240).toDataURL("image/jpeg",.7)}
@@ -2721,7 +2721,36 @@ $("fpList").addEventListener("click",async e=>{
   if(r){const[cid,i]=r.dataset.fprot.split("|"),P=state.photos[cid];if(P&&P[+i]){P[+i].rot=((P[+i].rot||0)+90)%360;save();renderFP()}}
   if(x){const[cid,i]=x.dataset.fprm.split("|"),P=state.photos[cid];if(P){P.splice(+i,1);if(!P.length)delete state.photos[cid];save();renderFP()}}
   if(g)fpGo(g.dataset.fpgo,true);
+  const q=e.target.closest("[data-fpclaude]");if(q)fpClaude(q.dataset.fpclaude);
 });
+/* « Demander à Claude » : ouvre une nouvelle conversation Claude avec la demande déjà écrite.
+   Les photos de fiches sont partagées (lecture seule) avec le compte Google connecté à Claude par le workflow n8n des fichiers. */
+function fpClaudePrompt(c){
+  const P=fpOf(c).filter(p=>!/^local-/.test(p.id)),n=(String(c.item||"").match(/\d+/)||[""])[0];
+  const disc=(c.subjects&&c.subjects[0])||"";
+  const paquet="EDN 2024 - Mes apprentissages::"+(disc?disc+"::":"")+(n?"Item "+n+" - ":"")+String(c.name||"Ma fiche").replace(/::/g," ");
+  const pages=P.map((p,i)=>`- page ${i+1} : fichier Google Drive ID ${p.id}`+(p.rot?` (à tourner de ${p.rot}° dans le sens des aiguilles d'une montre pour la lire à l'endroit)`:"")).join("\n");
+  return `Fais-moi des flashcards Anki à partir des photos de ma fiche manuscrite « ${label(c)} »${disc?" ("+disc+")":""}.
+
+Les photos sont dans mon Google Drive (partagées avec moi) :
+${pages}
+
+Méthode :
+1. Redresse chaque photo et lis toute la fiche (zoome par zones pour bien lire l'écriture).
+2. Une carte par notion de la fiche, sans rien ajouter : recto = la notion, verso = ce qu'il faut savoir.
+3. Vérifie chaque point avec le collège de la discipline : si un point est faux, imprécis ou dépassé, ajoute une « Correction » en encadré orange sur la carte concernée.
+4. Au dos de chaque carte, ajoute le morceau de ma fiche qui correspond (image découpée dans la photo).
+5. Indique le rang A ou B quand tu le connais.
+6. Donne-moi un fichier .apkg avec les images, dans le paquet « ${paquet} ».`;
+}
+async function fpClaude(cid){
+  const c=state.courses.find(x=>x.id===cid);if(!c)return;
+  if(!fpOf(c).some(p=>!/^local-/.test(p.id))){$("fpMsg").textContent="Les photos de ce cours ne sont pas enregistrées en ligne : ajoute-les à nouveau.";return}
+  const t=fpClaudePrompt(c);
+  try{await navigator.clipboard.writeText(t)}catch(e){}
+  window.open("https://claude.ai/new?q="+encodeURIComponent(t),"_blank","noopener");
+  $("fpMsg").textContent="Une nouvelle conversation Claude s'ouvre avec la demande déjà écrite : appuie sur Envoyer. Le texte est aussi copié : si le champ est vide, colle-le.";
+}
 /* charge les pages enregistrées d'un cours dans le générateur photo (onglet Flashcards), et lance la génération si demandé */
 async function fpGo(cid,lancer){
   const c=state.courses.find(x=>x.id===cid),P=c?fpOf(c):[];if(!P.length||FLS.busy)return;
