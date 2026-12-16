@@ -87,6 +87,16 @@ header{display:flex;flex-wrap:wrap;gap:16px 32px;align-items:flex-end;justify-co
 .sess .x{border:0;background:none;color:var(--muted);padding:0 2px;font-size:.85rem;flex:none}
 @media (max-width:620px){.day{min-height:72px;padding:3px}.sess span{white-space:normal;word-break:break-word}.sess .x{display:none}.addday{opacity:1}}
 
+.sess[draggable=true],.ditem[draggable=true]{cursor:grab}
+.swp{border:0;background:none;color:var(--accent);font-size:1rem;line-height:1;padding:2px 6px;flex:none;cursor:pointer}
+.sess .swp{display:none;font-size:.85rem;padding:0 2px}
+@media (hover:hover) and (min-width:621px){.sess:hover .swp{display:inline}}
+.swapto,.swapsel{outline:2px solid var(--accent);outline-offset:-1px}
+.swapping .sess:not(.done),.swapping .ditem[data-sid]:not(.done),.swapping .day{cursor:pointer}
+.swapbar{position:fixed;top:max(10px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:900;width:min(680px,calc(100% - 20px));box-shadow:0 6px 24px rgba(0,0,0,.25);flex-wrap:wrap}
+.swapbar[hidden]{display:none}.swapbar>span{flex:1 1 200px}
+#toast .undo{margin-left:12px;border:0;background:none;color:inherit;font:inherit;font-weight:700;text-decoration:underline;cursor:pointer;pointer-events:auto}
+
 /* listes */
 .lists{display:flex;flex-direction:column;gap:16px}
 .lhead{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px}
@@ -149,7 +159,7 @@ td.itc input{font-family:var(--f-mono);font-weight:600}
 .addrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 .addrow input{flex:1 1 140px;min-width:0;border:1px solid var(--line);border-radius:8px;padding:7px 10px;background:var(--surface);color:var(--ink);font:inherit}
 .addrow input#newItem{flex:0 1 90px}
-.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:8px;font-size:.88rem;z-index:20;max-width:calc(100% - 32px)}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:8px;font-size:.88rem;z-index:950;max-width:calc(100% - 32px)}
 .saved{font-size:.78rem;color:var(--muted)}
 .picker{position:fixed;inset:0;background:rgba(10,15,30,.45);display:flex;align-items:center;justify-content:center;z-index:30;padding:16px}
 .picker .panel{width:min(400px,100%);max-height:80vh;display:flex;flex-direction:column;gap:10px}
@@ -463,6 +473,10 @@ tr.gh .revb{width:auto;margin:0 0 0 10px;padding:3px 10px;font-size:.8rem;font-f
   <div class="filters" id="filters"></div>
   <div class="qrbar" id="qrBar" hidden><div><b>Mes erreurs en questions-réponses</b><span class="saved" id="qrN"></span></div><button class="btn primary" id="qrOpen" type="button">Réviser mes erreurs</button></div>
 
+  <div id="swapBar" class="armedbar swapbar" role="status" hidden>
+    <span id="swapTxt"></span>
+    <button class="btn" id="swapOther" type="button">Voir le calendrier</button><button class="btn" id="swapStop" type="button">Annuler</button>
+  </div>
   <div id="armed" class="armedbar" hidden>
     <span>Touche un jour du calendrier pour placer <b id="armedName"></b></span>
     <button class="btn" id="disarm">Annuler</button>
@@ -776,7 +790,7 @@ const PALETTE=["#2747c9","#d1495b","#1f8a5b","#c27c0e","#7b3fb8","#0f8b9c","#b54
 const SKIP_SHEETS=["externat"];
 let state={courses:[],sessions:[],lca:[],events:[]};
 let LCA=null;try{LCA=JSON.parse(localStorage.getItem("carnet-lca")||"null")}catch(e){}
-let db=null, ref=null, ready=false, saveTimer=null, armed=null, pickDate=null, filter="all", exam="all";
+let db=null, ref=null, ready=false, saveTimer=null, armed=null, swapSid=null, pickDate=null, filter="all", exam="all";
 const EXAMS=[
   {id:"s1",name:"Semestre 1",subjects:["neurochirurgie","neurologie","endocrinologie","nutrition","gynecologie"]},
   {id:"s2",name:"Semestre 2",subjects:["sante publique","pneumologie","pediatrie","gastro","pilly ( mal infectieuse )"]},
@@ -906,6 +920,7 @@ function grouped(list){
   return out;
 }
 function render(){
+  swapUi();
   const L=mode==="lca",F=mode==="fiches",FL=mode==="flash",IG=mode==="img";
   ["mainGrid","tableSec","exams","filters"].forEach(id=>$(id).hidden=L||F||FL||IG);$("qrBar").hidden=true;$("lcaView").hidden=!L;$("fichesView").hidden=!F;$("flashView").hidden=!FL;$("imgView").hidden=!IG;
   if(L||F||FL||IG){document.querySelectorAll(".tab").forEach(b=>{b.classList.toggle("on",b.dataset.mode===mode);b.setAttribute("aria-selected",String(b.dataset.mode===mode))});$("armed").hidden=true;if(L)renderLCA();else if(F)renderFiches();else if(IG)renderImagerie();else renderFlash();return}
@@ -935,7 +950,7 @@ function render(){
   $("tableTitle").textContent=Q?"QCM par matière":"Tableau par matière";
   $("thViews").textContent=Q?"Séries faites":"Fois vu";
   $("thLast").textContent=Q?"Score (dernier · moyenne)":"Dernière révision";
-  $("calHint").textContent=Q?"Place une série de QCM sur un jour. Quand tu la coches, note ton score : chaque item affiche son dernier score, en vert à 75 % et plus, en orange de 50 à 74 %, en rouge en dessous (à retravailler).":"Clique sur un jour pour y ajouter une matière entière ou quelques items (tu peux aussi glisser un item depuis les listes). En fin de journée, coche ce que tu as fait : la date de dernière révision se met à jour. Ce que tu n'as pas coché reste en prochaine révision prévue, en rouge s'il est en retard, et tu peux le reporter.";
+  $("calHint").textContent=Q?"Place une série de QCM sur un jour. Pour échanger deux séries, glisse l'une sur l'autre ou utilise ⇄. Quand tu la coches, note ton score : chaque item affiche son dernier score, en vert à 75 % et plus, en orange de 50 à 74 %, en rouge en dessous (à retravailler).":"Pour échanger deux cours, glisse l'un sur l'autre, dans la même journée ou d'un jour à l'autre ; glisse-le sur un espace vide d'un jour pour seulement le déplacer. Au téléphone, ouvre un jour et touche ⇄. Clique sur un jour pour y ajouter une matière entière ou quelques items (tu peux aussi glisser un item depuis les listes). En fin de journée, coche ce que tu as fait : la date de dernière révision se met à jour. Ce que tu n'as pas coché reste en prochaine révision prévue, en rouge s'il est en retard, et tu peux le reporter.";
   $("bar").style.width=(cs.length?seen.length/cs.length*100:0)+"%";
 
   const subs=subjects().filter(m=>subjInExam(m));
@@ -1021,9 +1036,9 @@ function renderCal(){
       <div class="dn"><b>${d.getDate()}</b><button class="addday" data-add="${k}" aria-label="Ajouter un item le ${fmt(k)}">+</button></div>
       ${evs.map(v=>`<button class="ev ${v.kind}" data-add="${k}" title="${esc(evLabel(v))}">${esc(evLabel(v))}</button>`).join("")}
       ${ss.slice(0,4).map(s=>{const c=state.courses.find(c=>c.id===s.courseId);if(!c)return"";
-        return `<label class="sess${s.done?" done":k<todayIso?" late":""}" style="--c:${colorOf(c.subjects[0])}" title="${esc(label(c))} (${esc(c.subjects.join(", ")||"sans matière")})">
+        return `<label class="sess${s.done?" done":k<todayIso?" late":""}${swapSid===s.id?" swapsel":""}" data-sid="${s.id}"${s.done?"":' draggable="true"'} style="--c:${colorOf(c.subjects[0])}" title="${esc(label(c))} (${esc(c.subjects.join(", ")||"sans matière")})">
           <input type="checkbox" data-toggle="${s.id}" ${s.done?"checked":""} aria-label="Marquer ${esc(c.name)} comme fait">
-          <span>${c.item?esc(c.item)+" · ":""}${esc(c.name)}</span>${mode==="qcm"&&s.done?`<button class="score ${typeof s.score==="number"?scoreCls(s.score):"none"}" data-score="${s.id}" aria-label="Modifier le score">${typeof s.score==="number"?s.score+"%":"score ?"}</button>`:""}<button class="x" data-rm="${s.id}" aria-label="Retirer">×</button></label>`}).join("")}
+          <span>${c.item?esc(c.item)+" · ":""}${esc(c.name)}</span>${mode==="qcm"&&s.done?`<button class="score ${typeof s.score==="number"?scoreCls(s.score):"none"}" data-score="${s.id}" aria-label="Modifier le score">${typeof s.score==="number"?s.score+"%":"score ?"}</button>`:""}${swapBtn(s)}<button class="x" data-rm="${s.id}" aria-label="Retirer">×</button></label>`}).join("")}
       ${ss.length>4?`<button class="more" data-add="${k}">+${ss.length-4} autres · ${ss.filter(s=>s.done).length}/${ss.length} faits</button>`:""}
     </div>`;
   }
@@ -1265,9 +1280,10 @@ function renderDay(){
   if(!dayDate)return;
   $("pickTitle").textContent=new Date(dayDate+"T12:00").toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long"})+(mode==="qcm"?" · QCM":"");
   const ss=state.sessions.filter(s=>s.date===dayDate&&typeOf(s)===mode);
-  $("dayList").innerHTML=ss.length?ss.map(s=>{const c=state.courses.find(c=>c.id===s.courseId);if(!c)return"";
-    return `<label class="ditem${s.done?" done":dayDate<todayIso?" late":""}" style="--c:${colorOf(c.subjects[0])}"><input type="checkbox" data-toggle="${s.id}" ${s.done?"checked":""} aria-label="Fait"><span class="it">${esc(c.item||"—")}</span><span class="nm2">${esc(c.name)}</span>${mode==="qcm"&&s.done?`<button type="button" class="score ${typeof s.score==="number"?scoreCls(s.score):"none"}" data-score="${s.id}">${typeof s.score==="number"?s.score+"%":"score ?"}</button>`:""}<button type="button" class="x" data-rm="${s.id}" aria-label="Retirer">×</button></label>`}).join("")
-    :'<div class="empty">Rien de prévu ce jour. Ajoute une matière ci-dessous.</div>';
+  const sw=swapSid&&state.sessions.find(s=>s.id===swapSid);
+  $("dayList").innerHTML=(sw&&sw.date!==dayDate?`<button class="btn primary" type="button" id="swapHere">Déplacer « ${esc(swapName(sw))} » ici</button>`:"")+(ss.length?ss.map(s=>{const c=state.courses.find(c=>c.id===s.courseId);if(!c)return"";
+    return `<label class="ditem${s.done?" done":dayDate<todayIso?" late":""}${swapSid===s.id?" swapsel":""}" data-sid="${s.id}"${s.done?"":' draggable="true"'} style="--c:${colorOf(c.subjects[0])}"><input type="checkbox" data-toggle="${s.id}" ${s.done?"checked":""} aria-label="Fait"><span class="it">${esc(c.item||"—")}</span><span class="nm2">${esc(c.name)}</span>${mode==="qcm"&&s.done?`<button type="button" class="score ${typeof s.score==="number"?scoreCls(s.score):"none"}" data-score="${s.id}">${typeof s.score==="number"?s.score+"%":"score ?"}</button>`:""}${swapBtn(s)}<button type="button" class="x" data-rm="${s.id}" aria-label="Retirer">×</button></label>`}).join("")
+    :'<div class="empty">Rien de prévu ce jour. Ajoute une matière ci-dessous.</div>');
   const evs=evOf(dayDate);
   $("evList").innerHTML=evs.length?evs.map(v=>`<div class="ditem evi ${v.kind}"><span class="nm2">${esc(evLabel(v))}</span><button type="button" class="x" data-evrm="${v.id}" aria-label="Supprimer l'évènement">×</button></div>`).join(""):'<div class="empty">Aucun RDV ni garde ce jour.</div>';
   const undone=ss.filter(s=>!s.done).length;$("reportRow").hidden=!undone;
@@ -1291,10 +1307,65 @@ $("addSel").onclick=()=>{const ids=[...document.querySelectorAll(".addck:checked
 $("reportBtn").onclick=()=>{const to=$("reportDate").value;if(!to)return;
   const ss=state.sessions.filter(s=>s.date===dayDate&&typeOf(s)===mode&&!s.done);ss.forEach(s=>s.date=to);
   commit();toast(`${ss.length} item${ss.length>1?"s":""} reporté${ss.length>1?"s":""} au ${fmt(to)}`)};
-document.addEventListener("dragstart",e=>{const ch=e.target.closest&&e.target.closest(".chip");if(ch)e.dataTransfer.setData("text/plain",ch.dataset.cid)});
-$("cal").addEventListener("dragover",e=>{const d=e.target.closest(".day");if(d){e.preventDefault();d.classList.add("drop")}});
-$("cal").addEventListener("dragleave",e=>{const d=e.target.closest(".day");if(d)d.classList.remove("drop")});
-$("cal").addEventListener("drop",e=>{const d=e.target.closest(".day");if(!d)return;e.preventDefault();d.classList.remove("drop");const id=e.dataTransfer.getData("text/plain");if(state.courses.some(c=>c.id===id))place(id,d.dataset.date)});
+/* ---------- échanger deux cours du planning (même jour ou jours différents), ou en déplacer un ----------
+   L'ordre d'une journée est l'ordre de state.sessions : échanger = permuter les dates et les places dans la liste. Les séances faites ne bougent pas. */
+function swapName(s){const c=state.courses.find(c=>c.id===s.courseId);return c?label(c):""}
+function swapBtn(s){return s.done?"":`<button type="button" class="swp" data-swap="${s.id}" title="Échanger avec un autre cours" aria-label="Échanger avec un autre cours">⇄</button>`}
+function swapUi(){
+  const s=swapSid&&state.sessions.find(s=>s.id===swapSid);
+  if(!s||s.done||typeOf(s)!==mode)swapSid=null;
+  $("swapBar").hidden=!swapSid;document.body.classList.toggle("swapping",!!swapSid);if(!swapSid)return;
+  $("swapTxt").innerHTML=`Échanger <b>${esc(swapName(s))}</b> (${fmt(s.date).slice(0,5)}) : touche un autre cours, ou un jour pour le déplacer.`;
+  $("swapOther").hidden=$("picker").hidden;
+}
+function swapSet(id){swapSid=id;if(id)armed=null;render();if(!$("picker").hidden)renderDay()}
+function swapDouble(s,date,sauf){return state.sessions.some(x=>x!==s&&x!==sauf&&x.date===date&&x.courseId===s.courseId&&typeOf(x)===typeOf(s))}
+function toastUndo(msg,undo){toast(msg);const t=$("toast"),b=document.createElement("button");b.type="button";b.className="undo";b.textContent="Annuler";b.onclick=()=>{t.hidden=true;undo()};t.append(b);clearTimeout(t._t);t._t=setTimeout(()=>t.hidden=true,7000)}
+function swapApply(ia,ib){
+  const S=state.sessions,i=S.findIndex(s=>s.id===ia),j=S.findIndex(s=>s.id===ib);if(i<0||j<0)return false;
+  const a=S[i],b=S[j];[a.date,b.date]=[b.date,a.date];S[i]=b;S[j]=a;return true;
+}
+function swapSess(ia,ib){
+  const a=state.sessions.find(s=>s.id===ia),b=state.sessions.find(s=>s.id===ib);if(!a||!b||a===b)return;
+  if(a.done||b.done){toast("Ce cours est déjà fait : il garde sa date.");return}
+  if(a.date!==b.date&&(swapDouble(a,b.date,b)||swapDouble(b,a.date,a))){toast("Échange impossible : le même cours serait prévu deux fois ce jour-là.");return}
+  const same=a.date===b.date;swapApply(ia,ib);swapSid=null;commit();
+  toastUndo(same?"Cours échangés dans la journée":`${swapName(a)} → ${fmt(a.date).slice(0,5)} · ${swapName(b)} → ${fmt(b.date).slice(0,5)}`,()=>{if(swapApply(ia,ib))commit()});
+}
+function moveSess(id,date){
+  const i=state.sessions.findIndex(s=>s.id===id),s=state.sessions[i];if(!s||s.done||s.date===date)return;
+  if(swapDouble(s,date)){toast("Ce cours est déjà prévu ce jour-là.");return}
+  const old=s.date;state.sessions.splice(i,1);s.date=date;state.sessions.push(s);swapSid=null;commit();
+  toastUndo(`${swapName(s)} déplacé au ${fmt(date)}`,()=>{const j=state.sessions.findIndex(x=>x.id===id);if(j<0)return;const[x]=state.sessions.splice(j,1);x.date=old;state.sessions.splice(i,0,x);commit()});
+}
+$("swapStop").onclick=()=>swapSet(null);
+$("swapOther").onclick=()=>{$("picker").hidden=true;swapUi()};
+/* en capture : pendant un échange, toucher un cours l'échange au lieu de le cocher */
+document.addEventListener("click",e=>{
+  const t=e.target,b=t.closest("[data-swap]");
+  const stop=()=>{e.preventDefault();e.stopPropagation()};
+  if(b&&(!swapSid||swapSid===b.dataset.swap)){stop();swapSet(swapSid?null:b.dataset.swap);return}
+  if(!swapSid)return;
+  if(t.id==="swapHere"){stop();moveSess(swapSid,dayDate);return}
+  const r=t.closest("[data-sid]");
+  if(r){if(!b&&t.closest("button"))return;stop();if(r.dataset.sid===swapSid)swapSet(null);else swapSess(swapSid,r.dataset.sid);return}
+  const d=t.closest(".day");
+  if(d&&!t.closest("button")){stop();const s=state.sessions.find(s=>s.id===swapSid);if(s&&s.date===d.dataset.date)openDay(d.dataset.date);else moveSess(swapSid,d.dataset.date)}
+},true);
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&swapSid)swapSet(null)});
+let dragSid=null;
+const dragClean=()=>document.querySelectorAll(".swapto,.day.drop").forEach(x=>x.classList.remove("swapto","drop"));
+const dragCible=e=>{const r=e.target.closest("[data-sid]");return dragSid&&r&&r.dataset.sid!==dragSid&&!r.classList.contains("done")?r:null};
+document.addEventListener("dragstart",e=>{if(!e.target.closest)return;const r=e.target.closest("[data-sid]"),ch=e.target.closest(".chip");
+  dragSid=r?r.dataset.sid:null;if(r){e.dataTransfer.setData("text/plain","");e.dataTransfer.effectAllowed="move"}else if(ch)e.dataTransfer.setData("text/plain",ch.dataset.cid)});
+document.addEventListener("dragend",()=>{dragSid=null;dragClean()});
+$("cal").addEventListener("dragover",e=>{const d=e.target.closest(".day");if(d){e.preventDefault();dragClean();(dragCible(e)||d).classList.add(dragCible(e)?"swapto":"drop")}});
+$("cal").addEventListener("dragleave",e=>{if(!$("cal").contains(e.relatedTarget))dragClean()});
+$("cal").addEventListener("drop",e=>{const d=e.target.closest(".day");if(!d)return;e.preventDefault();dragClean();
+  if(dragSid){const a=dragSid,r=dragCible(e);dragSid=null;if(r)swapSess(a,r.dataset.sid);else moveSess(a,d.dataset.date);return}
+  const id=e.dataTransfer.getData("text/plain");if(state.courses.some(c=>c.id===id))place(id,d.dataset.date)});
+$("dayList").addEventListener("dragover",e=>{const r=dragCible(e);dragClean();if(r){e.preventDefault();r.classList.add("swapto")}});
+$("dayList").addEventListener("drop",e=>{const r=dragCible(e);if(!r)return;e.preventDefault();dragClean();const a=dragSid;dragSid=null;swapSess(a,r.dataset.sid)});
 
 function ecard(e,show){const it=(e.it||[]).map(n=>"item "+n).join(", ");
   if(e.meta)return `<div class="ecard"><div class="meta">${esc(e.meta)}</div><div class="q">${esc(e.q)}</div>${show?`${e.mine?`<div><div class="k">Ce que tu as fait</div><div class="mine">${esc(e.mine)}</div></div>`:""}${e.good?`<div><div class="k">Bonne réponse</div><div class="good">${esc(e.good)}</div></div>`:""}${e.why?`<div><div class="k">À retenir</div><div>${esc(e.why)}</div></div>`:""}`:'<div class="saved">Essaie de retrouver la bonne réponse, puis affiche la correction.</div>'}</div>`;

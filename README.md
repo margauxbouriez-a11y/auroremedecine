@@ -4,7 +4,7 @@ Planning de révisions pour la 4e année de médecine (EDN). La page fonctionne 
 
 ## Ce que contient le site
 
-- **Cours** : calendrier mensuel des révisions, colonnes « À faire » / « En cours » / « Faits » par matière, filtres par examen (Semestre 1, Semestre 2, Med 3) et par matière, tableau complet par matière, évènements (RDV, gardes, déj, dîner, sport).
+- **Cours** : calendrier mensuel des révisions (glisser un cours sur un autre pour les échanger, ou bouton ⇄), colonnes « À faire » / « En cours » / « Faits » par matière, filtres par examen (Semestre 1, Semestre 2, Med 3) et par matière, tableau complet par matière, évènements (RDV, gardes, déj, dîner, sport).
 - **QCM** : résultats EDN.fr par item, séries notées, carnet d'erreurs EDN (une par une, tout afficher, ou révision en **questions-réponses** avec « je savais » / « à revoir » ; export PDF).
 - **LCA** : fiches LCA One (synchronisées) et articles des annales avec date et note.
 - **Flashcards** : à partir du collège, du texte d'une fiche ou de la **photo d'une fiche manuscrite** (une carte par notion, l'extrait de la fiche au dos de chaque carte, recadrable, et les corrections proposées) ; révision dans la page, envoi dans Anki ou téléchargement d'un paquet `.apkg` avec les images.
