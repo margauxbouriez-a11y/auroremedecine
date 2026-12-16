@@ -199,6 +199,12 @@ table.lcatab{min-width:480px}
 .revb{margin:4px 0 6px;width:100%;border-color:var(--todo);color:var(--todo)}
 tr.gh .revb{width:auto;margin:0 0 0 10px;padding:3px 10px;font-size:.8rem;font-family:var(--f-body)}
 .errp{width:min(620px,100%)}
+.qrbar{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;border:1px solid var(--line);border-left:4px solid var(--todo);border-radius:10px;background:var(--surface);padding:10px 14px;margin:0 0 14px}
+.qrbar[hidden]{display:none}.qrbar>div{flex:1 1 220px}.qrbar b{display:block}
+.qr{display:flex;flex-direction:column;gap:12px}
+.qr .rv-card{min-height:170px}.qr .rv-q{white-space:pre-line;text-align:left;font-size:1.05rem;margin:auto 0}
+.qr .ecard{max-height:56vh;overflow:auto}
+.qr select{border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--surface);color:var(--ink);font:inherit;width:100%}
 .ecom{color:#1f3b8f;font-style:italic}
 .edn-help{margin-top:12px;font-size:.84rem}
 .edn-help ol{padding-left:18px;margin:6px 0}
@@ -455,6 +461,7 @@ tr.gh .revb{width:auto;margin:0 0 0 10px;padding:3px 10px;font-size:.8rem;font-f
 
   <div class="exams" id="exams" aria-label="Examen"></div>
   <div class="filters" id="filters"></div>
+  <div class="qrbar" id="qrBar" hidden><div><b>Mes erreurs en questions-réponses</b><span class="saved" id="qrN"></span></div><button class="btn primary" id="qrOpen" type="button">Réviser mes erreurs</button></div>
 
   <div id="armed" class="armedbar" hidden>
     <span>Touche un jour du calendrier pour placer <b id="armedName"></b></span>
@@ -711,7 +718,7 @@ tr.gh .revb{width:auto;margin:0 0 0 10px;padding:3px 10px;font-size:.8rem;font-f
 <div class="picker" id="errDlg" hidden>
   <div class="panel dayp errp">
     <div class="lhead"><h2 id="errTitle">Carnet d’erreurs</h2><button class="btn ghost" id="errClose" type="button">Fermer</button></div>
-    <div class="drow" id="errBar"><span class="label" id="errPos"></span><span style="flex:1"></span><button class="btn ghost" id="errHidBtn" type="button" hidden>Voir les masquées</button><button class="btn" id="errMode" type="button">Tout afficher</button><button class="btn primary" id="errPdf" type="button">Imprimer (PDF)</button></div>
+    <div class="drow" id="errBar"><span class="label" id="errPos"></span><span style="flex:1"></span><button class="btn ghost" id="errHidBtn" type="button" hidden>Voir les masquées</button><button class="btn" id="errQr" type="button">Questions-réponses</button><button class="btn" id="errMode" type="button">Tout afficher</button><button class="btn primary" id="errPdf" type="button">Imprimer (PDF)</button></div>
     <div id="errBody"></div>
     <div class="drow" id="errNav" style="justify-content:space-between"><button class="btn" id="errPrev" type="button">← Précédente</button><button class="btn primary" id="errShow" type="button">Voir la correction</button><button class="btn" id="errNext" type="button">Suivante →</button></div>
     <details class="fl-help edn-help" id="ednHelp"><summary>Choisir tes erreurs pendant tes QCM sur EDN (panneau à installer une fois)</summary>
@@ -824,6 +831,7 @@ function migrate(){
   if(!Array.isArray(state.fiches))state.fiches=[];
   if(!Array.isArray(state.flash))state.flash=[];
   if(!Array.isArray(state.events))state.events=[];
+  if(!state.errQr||typeof state.errQr!=="object")state.errQr={};
   if(!state.planif||typeof state.planif!=="object")state.planif={};
   if(!state.photos||typeof state.photos!=="object")state.photos={};
   for(const c of state.courses){
@@ -881,7 +889,7 @@ function save(){
   if(!ref){$("saved").textContent=" · enregistré sur cet appareil";return}
   clearTimeout(saveTimer);$("saved").textContent=" · enregistrement…";
   saveTimer=setTimeout(async()=>{
-    try{await ref.set({courses:state.courses,sessions:state.sessions,lca:state.lca,events:state.events,fiches:state.fiches,flash:state.flash,imagerie:state.imagerie||{},errHide:state.errHide||{},planif:state.planif||{},photos:state.photos||{},updatedAt:new Date().toISOString()});if(!$("saved").textContent.includes("autre appareil"))$("saved").textContent=" · enregistré"}
+    try{await ref.set({courses:state.courses,sessions:state.sessions,lca:state.lca,events:state.events,fiches:state.fiches,flash:state.flash,imagerie:state.imagerie||{},errHide:state.errHide||{},errQr:state.errQr||{},planif:state.planif||{},photos:state.photos||{},updatedAt:new Date().toISOString()});if(!$("saved").textContent.includes("autre appareil"))$("saved").textContent=" · enregistré"}
     catch(e){$("saved").textContent=" · échec de l'enregistrement, réessaie"}
     finally{saveTimer=null}
   },800);
@@ -899,7 +907,7 @@ function grouped(list){
 }
 function render(){
   const L=mode==="lca",F=mode==="fiches",FL=mode==="flash",IG=mode==="img";
-  ["mainGrid","tableSec","exams","filters"].forEach(id=>$(id).hidden=L||F||FL||IG);$("lcaView").hidden=!L;$("fichesView").hidden=!F;$("flashView").hidden=!FL;$("imgView").hidden=!IG;
+  ["mainGrid","tableSec","exams","filters"].forEach(id=>$(id).hidden=L||F||FL||IG);$("qrBar").hidden=true;$("lcaView").hidden=!L;$("fichesView").hidden=!F;$("flashView").hidden=!FL;$("imgView").hidden=!IG;
   if(L||F||FL||IG){document.querySelectorAll(".tab").forEach(b=>{b.classList.toggle("on",b.dataset.mode===mode);b.setAttribute("aria-selected",String(b.dataset.mode===mode))});$("armed").hidden=true;if(L)renderLCA();else if(F)renderFiches();else if(IG)renderImagerie();else renderFlash();return}
   $("lNext").textContent="Prévues à venir";
   const all=state.courses.map(c=>({c,...stats(c)}));
@@ -936,6 +944,7 @@ function render(){
     .concat(subs.map(m=>{const xs=cs.filter(x=>x.c.subjects.includes(m));const v=xs.filter(x=>x.st==="done").length;
       return `<button class="fbtn${filter===m?" on":""}" data-filter="${esc(m)}"><span class="dot" style="--c:${colorOf(m)}"></span>${esc(m)} <small>${v}/${xs.length}</small></button>`})).join(""):"";
 
+  if(Q)qrBar();
   const qdone=x=>{const h=hypoOf(x.c);return !!(h&&h.a>0)};
   const Qc=mode==="cours";
   const midAll=started.filter(x=>!late(x));
@@ -1317,18 +1326,20 @@ function ednKeyHtml(){const el=$("ednKey");if(!el)return;el.innerHTML=CLE?`: <co
 function openErrs(title,list){ednKeyHtml();RV={src:list,list,i:0,show:false,all:false,title,voirMasquees:false};$("errTitle").textContent=title;renderErrs();$("errDlg").hidden=false}
 function errBtn(e,i){const h=errHid(e);return `<div class="errhide-row"><button class="btn${h?" primary":""} errhide" type="button" data-errhide="${i}">${h?"La remettre dans mes révisions":"Je la sais : ne plus me la montrer"}</button>${h?'<span class="saved">Masquée</span>':""}</div>`}
 function renderErrs(){const r=RV;if(!r)return;
+  $("ednHelp").hidden=!!r.qr;if(r.qr){$("errBar").hidden=$("errNav").hidden=true;qrRender();return}
   const src=r.src||r.list,nHid=src.filter(errHid).length;
   r.list=r.voirMasquees?src.slice():src.filter(e=>!errHid(e));if(r.i>=r.list.length)r.i=Math.max(0,r.list.length-1);
   const n=r.list.length;
   $("errHidBtn").hidden=!nHid;$("errHidBtn").textContent=r.voirMasquees?"Cacher les masquées":`Voir les masquées (${nHid})`;
-  if(!n){$("errBody").innerHTML=nHid?`<div class="empty">Tu as masqué toutes tes erreurs ici (${nHid}). « Voir les masquées » pour les retrouver ou les remettre.</div>`:'<div class="empty">Aucune erreur enregistrée.</div>';$("errNav").hidden=true;$("errBar").hidden=!nHid;$("errMode").hidden=$("errPdf").hidden=true;$("errPos").textContent="";return}
-  $("errMode").hidden=$("errPdf").hidden=false;
+  if(!n){$("errBody").innerHTML=nHid?`<div class="empty">Tu as masqué toutes tes erreurs ici (${nHid}). « Voir les masquées » pour les retrouver ou les remettre.</div>`:'<div class="empty">Aucune erreur enregistrée.</div>';$("errNav").hidden=true;$("errBar").hidden=!nHid;$("errQr").hidden=$("errMode").hidden=$("errPdf").hidden=true;$("errPos").textContent="";return}
+  $("errQr").hidden=$("errMode").hidden=$("errPdf").hidden=false;
   $("errBar").hidden=false;$("errMode").textContent=r.all?"Une par une":"Tout afficher";
   if(r.all){$("errPos").textContent=n+" erreur"+(n>1?"s":"");$("errBody").innerHTML='<div class="errlist">'+r.list.map((e,i)=>ecard(e,true)+errBtn(e,i)).join("")+'</div>';$("errNav").hidden=true;return}
   $("errNav").hidden=false;$("errPos").textContent=`Erreur ${r.i+1} sur ${n}`;$("errBody").innerHTML=ecard(r.list[r.i],r.show)+(r.show?errBtn(r.list[r.i],r.i):"");
   $("errShow").textContent=r.show?"Masquer la correction":"Voir la correction";$("errPrev").disabled=r.i===0;$("errNext").disabled=r.i>=n-1}
-$("errClose").onclick=()=>{$("errDlg").hidden=true};
-$("errDlg").onclick=e=>{if(e.target.id==="errDlg")$("errDlg").hidden=true};
+const errFerme=()=>{const q=RV&&RV.qr;if(q)RV.qr=null;$("errDlg").hidden=true;if(q)render()};
+$("errClose").onclick=errFerme;
+$("errDlg").onclick=e=>{if(e.target.id==="errDlg")errFerme()};
 $("errShow").onclick=()=>{RV.show=!RV.show;renderErrs()};
 $("errNext").onclick=()=>{if(RV.i<RV.list.length-1){RV.i++;RV.show=false;renderErrs()}};
 $("errPrev").onclick=()=>{if(RV.i>0){RV.i--;RV.show=false;renderErrs()}};
@@ -1339,6 +1350,93 @@ $("errBody").addEventListener("click",ev=>{const b=ev.target.closest("[data-errh
   if(state.errHide[k])delete state.errHide[k];else{state.errHide[k]=todayIso;RV.show=false}
   save();renderErrs();try{render()}catch(x){}});
 $("errPdf").onclick=errPdf;
+
+/* ---------- carnet d'erreurs en questions-réponses : la question, puis la correction, « je savais » ou « à revoir » ----------
+   state.errQr[clé] = {d: date, ok: 1 sue du premier coup | 0 à revoir}. Une erreur refaite après cette date redevient à revoir. */
+function qrPending(e){const x=(state.errQr||{})[errKey(e)];return !x||!x.ok||String(e.d||"")>x.d}
+function qrUniq(L){const seen=new Set();return L.filter(e=>{const k=errKey(e);if(seen.has(k)||errHid(e))return false;seen.add(k);return true})}
+function qrLca(){return state.lca.flatMap(a=>lfErrObjs(a))}
+function qrSubs(){return subjects().filter(m=>subjInExam(m)&&subjErrs(m).length)}
+function qrSrc(v){
+  if(v==="lca")return qrUniq(qrLca());
+  if(v!=="all")return qrUniq(subjErrs(v.slice(2)));
+  if(exam!=="all")return qrUniq(qrSubs().flatMap(m=>subjErrs(m)));
+  return qrUniq((E&&E.errors?E.errors:[]).concat(state.flash.filter(x=>x.kind==="qcm").flatMap(x=>x.errs||[]),qrLca()));
+}
+function qrBar(){
+  const L=qrSrc(filter==="all"?"all":"m:"+filter),n=L.length,p=L.filter(qrPending).length;
+  $("qrBar").hidden=!n;
+  $("qrN").textContent=(filter==="all"?"":filter+" · ")+n+" erreur"+(n>1?"s":"")+" · "+(p?p+" à revoir":"toutes sues");
+}
+$("qrOpen").onclick=()=>{openErrs("Réviser mes erreurs",[]);RV.qr={global:true,src:filter==="all"?"all":"m:"+filter,phase:"choix",mix:true};renderErrs()};
+$("errQr").onclick=()=>{RV.qr={list:qrUniq(RV.src),phase:"choix",mix:true};renderErrs()};
+function qrStart(L){
+  const z=RV.qr;L=L.slice();
+  if(z.mix)for(let i=L.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[L[i],L[j]]=[L[j],L[i]]}
+  Object.assign(z,{phase:"run",queue:L,pos:0,shown:false,total:L.length,again:new Map(),log:[]});
+}
+function qrRender(){
+  const z=RV.qr,B=$("errBody"),pl=n=>n>1?"s":"";
+  if(z.phase==="choix"){
+    const L=z.global?qrSrc(z.src):z.list,p=L.filter(qrPending).length,subs=z.global?qrSubs():[];
+    B.innerHTML=`<div class="qr">
+      ${z.global?`<label class="label" for="qrSel">Quelles erreurs ?</label><select id="qrSel"><option value="all">${exam==="all"?"Toutes mes erreurs":"Toutes les matières de l'examen"}</option>${subs.map(m=>`<option value="${esc("m:"+m)}">${esc(m)}</option>`).join("")}${qrLca().length?'<option value="lca">LCA</option>':""}</select>`:""}
+      <p style="margin:0">${L.length?`<b>${L.length}</b> erreur${pl(L.length)}, dont <b>${p}</b> à revoir. Lis la question, réponds dans ta tête, puis affiche la correction et dis si tu savais.`:"Aucune erreur à réviser ici."}</p>
+      <label><input type="checkbox" id="qrMix"${z.mix?" checked":""}> Mélanger les questions</label>
+      <div class="qz-actions">${p?`<button class="btn primary" type="button" data-qr="todo">Réviser les ${p} à revoir</button>`:""}${L.length&&p<L.length?`<button class="btn${p?"":" primary"}" type="button" data-qr="all">Tout réviser (${L.length})</button>`:""}${z.global?"":'<button class="btn" type="button" data-qr="quit">Retour à la liste</button>'}</div></div>`;
+    if(z.global)$("qrSel").value=z.src;return;
+  }
+  const n=z.queue.length;
+  if(z.pos>=n){
+    const nb=z.again.size,ok=z.total-nb;
+    B.innerHTML=`<div class="qr"><div class="qz-big num">${ok} / ${z.total}</div>
+      <p style="margin:0">${nb?`${ok} sue${pl(ok)} du premier coup. ${nb>1?`Les ${nb} autres restent`:"L'autre reste"} « à revoir » pour la prochaine fois.`:"Toutes sues du premier coup, bravo !"}</p>
+      <div class="qz-actions">${nb?`<button class="btn primary" type="button" data-qr="again">Refaire ${nb>1?`les ${nb} ratées`:"la ratée"}</button>`:""}<button class="btn${nb?"":" primary"}" type="button" data-qr="home">Nouvelle série</button><button class="btn" type="button" data-qr="quit">Terminer</button></div></div>`;
+    return;
+  }
+  const e=z.queue[z.pos],it=(e.it||[]).map(x=>"item "+x).join(", ");
+  B.innerHTML=`<div class="qr">
+    <div class="qz-top"><span class="num">Question ${z.pos+1} / ${n}</span><span>${z.again.size?z.again.size+" à revoir":""}</span></div>
+    <div class="rv-bar"><i style="width:${Math.round(z.pos/n*100)}%"></i></div>
+    ${z.shown?ecard(e,true):`<div class="rv-card" data-qr="flip"><div class="label">${esc(e.meta||it)}</div><div class="rv-q">${esc(e.q)}</div></div>`}
+    <div class="qz-actions">${z.shown?'<button class="btn primary" type="button" data-qr="ok">Je savais</button><button class="btn" type="button" data-qr="ko">À revoir</button>':'<button class="btn primary" type="button" data-qr="flip">Voir la réponse</button>'}${z.log.length?'<button class="btn" type="button" data-qr="prev">Précédente</button>':""}<button class="btn" type="button" data-qr="quit">Arrêter</button></div>
+    ${z.shown?'<div><button class="btn ghost" type="button" data-qr="hide">Acquise : ne plus me la montrer</button></div>':""}
+    <p class="rv-keys"><kbd>Espace</kbd> voir la réponse, puis « je savais » · <kbd>1</kbd> à revoir (revient en fin de série) · <kbd>←</kbd> précédente · <kbd>Échap</kbd> arrêter</p></div>`;
+}
+function qrAct(a){
+  const z=RV&&RV.qr;if(!z)return;
+  if(a==="quit"){const g=z.global;RV.qr=null;if(g)$("errDlg").hidden=true;else renderErrs();render();return}
+  if(a==="home"){z.phase="choix";renderErrs();return}
+  if(z.phase==="choix"){
+    if(a!=="todo"&&a!=="all")return;
+    const L=z.global?qrSrc(z.src):z.list.filter(e=>!errHid(e));qrStart(a==="todo"?L.filter(qrPending):L);renderErrs();return;
+  }
+  if(a==="again"){qrStart([...z.again.values()]);renderErrs();return}
+  if(a==="prev"){
+    const l=z.log.pop();if(!l)return;
+    if(l.rec)state.errQr[l.k]=l.rec;else delete state.errQr[l.k];
+    if(l.hid)delete state.errHide[l.k];
+    if(l.first){z.again.delete(l.k)}if(l.push)z.queue.pop();
+    z.pos--;z.shown=true;save();renderErrs();return;
+  }
+  const e=z.queue[z.pos];if(!e)return;
+  if(a==="flip"){z.shown=true;renderErrs();return}
+  if(!z.shown||!/^(ok|ko|hide)$/.test(a))return;
+  const k=errKey(e),l={k,rec:state.errQr[k]};
+  if(a==="ko"){if(!z.again.has(k)){z.again.set(k,e);l.first=true}z.queue.push(e);l.push=true}
+  if(a==="hide"){if(!state.errHide||typeof state.errHide!=="object")state.errHide={};state.errHide[k]=todayIso;l.hid=true}
+  state.errQr[k]={d:todayIso,ok:z.again.has(k)?0:1};
+  z.log.push(l);z.pos++;z.shown=false;save();renderErrs();
+}
+$("errBody").addEventListener("click",ev=>{const b=ev.target.closest("[data-qr]");if(b)qrAct(b.dataset.qr)});
+$("errBody").addEventListener("change",ev=>{const z=RV&&RV.qr;if(!z)return;if(ev.target.id==="qrSel"){z.src=ev.target.value;renderErrs()}else if(ev.target.id==="qrMix")z.mix=ev.target.checked});
+document.addEventListener("keydown",e=>{
+  const z=RV&&RV.qr;if(!z||$("errDlg").hidden||e.metaKey||e.ctrlKey||e.altKey)return;
+  if(e.key==="Escape"){e.preventDefault();e.stopImmediatePropagation();qrAct("quit");return}
+  if(z.phase!=="run"||z.pos>=z.queue.length||(e.target.tagName==="A"&&e.key==="Enter"))return;
+  const a={" ":z.shown?"ok":"flip",Enter:z.shown?"ok":"flip","1":z.shown?"ko":"",ArrowLeft:"prev"}[e.key];
+  if(!a)return;e.preventDefault();e.stopImmediatePropagation();if(e.target.tagName==="BUTTON")e.target.blur();if(!e.repeat)qrAct(a);
+},true);
 $("lcaForm").onsubmit=e=>{e.preventDefault();const n=$("lcaNew").value.trim();if(!n)return;state.lca.push({id:uid(),name:n,url:"",date:todayIso,note:""});$("lcaNew").value="";commit()};
 $("addForm").onsubmit=e=>{e.preventDefault();const n=$("newName").value.trim();if(!n)return;
   const subs=dedupe($("newSubj").value.split(/[,;/]/).map(s=>s.trim()).filter(Boolean).map(canon));
@@ -3048,7 +3146,7 @@ async function api(body){
   const r=await fetch(API,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(Object.assign({k:CLE},body)),cache:"no-store"});
   if(!r.ok)throw new Error("HTTP "+r.status);return r.json();
 }
-function setState(d){state={courses:JSON.parse(JSON.stringify(d.courses||[])),sessions:JSON.parse(JSON.stringify(d.sessions||[])),lca:JSON.parse(JSON.stringify(d.lca||[])),events:JSON.parse(JSON.stringify(d.events||[])),fiches:JSON.parse(JSON.stringify(d.fiches||[])),flash:JSON.parse(JSON.stringify(d.flash||[])),imagerie:JSON.parse(JSON.stringify(d.imagerie||{})),errHide:JSON.parse(JSON.stringify(d.errHide||{})),planif:JSON.parse(JSON.stringify(d.planif||{})),photos:JSON.parse(JSON.stringify(d.photos||{}))};migrate();try{localStorage.setItem("carnet-revisions",JSON.stringify(state))}catch(e){}}
+function setState(d){state={courses:JSON.parse(JSON.stringify(d.courses||[])),sessions:JSON.parse(JSON.stringify(d.sessions||[])),lca:JSON.parse(JSON.stringify(d.lca||[])),events:JSON.parse(JSON.stringify(d.events||[])),fiches:JSON.parse(JSON.stringify(d.fiches||[])),flash:JSON.parse(JSON.stringify(d.flash||[])),imagerie:JSON.parse(JSON.stringify(d.imagerie||{})),errHide:JSON.parse(JSON.stringify(d.errHide||{})),errQr:JSON.parse(JSON.stringify(d.errQr||{})),planif:JSON.parse(JSON.stringify(d.planif||{})),photos:JSON.parse(JSON.stringify(d.photos||{}))};migrate();try{localStorage.setItem("carnet-revisions",JSON.stringify(state))}catch(e){}}
 function alertes(){
   const a=[E,LCA].filter(x=>x&&x.alerte).map(x=>`<span>${esc(x.alerte)}${x.alerteLien?` <a href="${esc(x.alerteLien)}" target="_blank" rel="noopener">Se reconnecter</a>`:""}</span>`);
   $("alerte").innerHTML=a.join("");$("alerte").hidden=!a.length;
