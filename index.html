@@ -467,7 +467,7 @@ tr.gh .revb{width:auto;margin:0 0 0 10px;padding:3px 10px;font-size:.8rem;font-f
 .fview-stage .fc-sheet{margin:0 auto}
 .fview-msg{color:#fff;margin:auto;opacity:.8}
 @media print{.ffab,.fdock,.fview{display:none!important}}
-.fapp .ffab,.fapp #fdClose{display:none}
+.fapp .ffab,.fapp #fdClose,.fapp #fdApp{display:none}
 #printZone{display:none}
 @media print{
   @page{size:A4;margin:11mm}
@@ -813,7 +813,7 @@ tr.gh .revb{width:auto;margin:0 0 0 10px;padding:3px 10px;font-size:.8rem;font-f
 </div>
 <button class="ffab" id="fFab" type="button" aria-label="Ouvrir mes fiches" title="Mes fiches (touche F)">📚 Mes fiches</button>
 <div class="fdock" id="fDock" hidden role="dialog" aria-label="Mes fiches">
-  <div class="fdock-head"><h2>Mes fiches</h2><input type="search" id="fdQ" placeholder="N° d'item ou mot-clé (ex. 243, thyroïde)" autocomplete="off" aria-label="Chercher une fiche"><button class="btn" id="fdClose" type="button" aria-label="Fermer">Fermer</button></div>
+  <div class="fdock-head"><h2>Mes fiches</h2><input type="search" id="fdQ" placeholder="N° d'item ou mot-clé (ex. 243, thyroïde)" autocomplete="off" aria-label="Chercher une fiche"><button class="btn" id="fdApp" type="button" title="Ouvre « Mes fiches » seule, avec ta clé : ensuite Fichier → Ajouter au Dock">Installer en appli</button><button class="btn" id="fdClose" type="button" aria-label="Fermer">Fermer</button></div>
   <div class="fdock-body" id="fdList"></div>
 </div>
 <div class="fview" id="fView" hidden role="dialog" aria-label="Fiche en grand">
@@ -3285,6 +3285,7 @@ function fvClose(){$("fView").hidden=true;FD.view=null;$("fvStage").innerHTML=""
 function fvStep(d){const v=FD.view;if(!v||v.gen)return;const c=state.courses.find(x=>x.id===v.c),n=c?fpOf(c).length:0;const j=v.i+d;if(j<0||j>=n)return;v.i=j;fvShow()}
 $("fFab").onclick=()=>$("fDock").hidden?fdOpen():fdClose();
 $("fdClose").onclick=fdClose;
+$("fdApp").onclick=()=>{if(!CLE)return;location.href=location.pathname+"?fiches#k="+encodeURIComponent(CLE)};
 $("fdQ").oninput=()=>{FD.q=$("fdQ").value;renderFD()};
 $("fdQ").onkeydown=e=>{if(e.key==="Enter"){const b=$("fdList").querySelector("[data-fdc],[data-fdg]");if(b)b.click()}};
 $("fdList").onclick=e=>{const b=e.target.closest("[data-fdc]"),g=e.target.closest("[data-fdg]");
