@@ -817,7 +817,7 @@ tr.gh .revb{width:auto;margin:0 0 0 10px;padding:3px 10px;font-size:.8rem;font-f
   <div class="fdock-body" id="fdList"></div>
 </div>
 <div class="fview" id="fView" hidden role="dialog" aria-label="Fiche en grand">
-  <div class="fview-bar"><button id="fvPrev" type="button" aria-label="Page précédente">←</button><span class="t" id="fvT"></span><span id="fvN"></span><button id="fvNext" type="button" aria-label="Page suivante">→</button><button id="fvZoom" type="button">Zoom</button><button id="fvClose" type="button" aria-label="Fermer">✕</button></div>
+  <div class="fview-bar"><button id="fvPrev" type="button" aria-label="Page précédente">←</button><span class="t" id="fvT"></span><span id="fvN"></span><button id="fvNext" type="button" aria-label="Page suivante">→</button><button id="fvRot" type="button" title="Tourner la page d'un quart de tour (touche R)">⟳ Tourner</button><button id="fvZoom" type="button">Zoom</button><button id="fvClose" type="button" aria-label="Fermer">✕</button></div>
   <div class="fview-stage" id="fvStage"></div>
 </div>
 <div class="toast" id="toast" hidden></div>
@@ -3270,11 +3270,11 @@ function fdOpen(){if(!CLE){toast("Ouvre d'abord ton carnet avec ta clé.");retur
 function fdClose(){$("fDock").hidden=true}
 async function fvShow(){
   const v=FD.view;if(!v)return;const st=$("fvStage");st.classList.remove("zoom");
-  if(v.gen){const f=(state.fiches||[]).find(x=>x.id===v.gen);$("fvT").textContent=f?ficheTitle(f):"Fiche";$("fvN").textContent="";$("fvPrev").disabled=$("fvNext").disabled=true;$("fvZoom").hidden=true;
+  if(v.gen){const f=(state.fiches||[]).find(x=>x.id===v.gen);$("fvT").textContent=f?ficheTitle(f):"Fiche";$("fvN").textContent="";$("fvPrev").disabled=$("fvNext").disabled=true;$("fvZoom").hidden=true;$("fvRot").hidden=true;
     st.innerHTML=f?`<article class="fc-sheet">${ficheHTML(f)}</article>`:'<div class="fview-msg">Fiche introuvable.</div>';return}
   const c=state.courses.find(x=>x.id===v.c),P=c?fpOf(c):[];if(!c||!P.length){fvClose();return}
   v.i=Math.max(0,Math.min(v.i,P.length-1));const p=P[v.i];
-  $("fvT").textContent=label(c);$("fvN").textContent=`Page ${v.i+1}/${P.length}`;$("fvPrev").disabled=v.i===0;$("fvNext").disabled=v.i===P.length-1;$("fvZoom").hidden=false;
+  $("fvT").textContent=label(c);$("fvN").textContent=`Page ${v.i+1}/${P.length}`;$("fvPrev").disabled=v.i===0;$("fvNext").disabled=v.i===P.length-1;$("fvZoom").hidden=false;$("fvRot").hidden=false;
   st.innerHTML='<div class="fview-msg">Chargement de la page…</div>';
   const raw=await flRawImg(p.id);if(FD.view!==v||v.i!==P.indexOf(p))return;
   if(!raw){st.innerHTML='<div class="fview-msg">Photo indisponible (vérifie ta connexion).</div>';return}
@@ -3292,9 +3292,13 @@ $("fdList").onclick=e=>{const b=e.target.closest("[data-fdc]"),g=e.target.closes
   if(b)fvOpen({c:b.dataset.fdc,i:+b.dataset.fdi});else if(g)fvOpen({gen:g.dataset.fdg})};
 $("fvPrev").onclick=()=>fvStep(-1);$("fvNext").onclick=()=>fvStep(1);$("fvClose").onclick=fvClose;
 $("fvZoom").onclick=()=>$("fvStage").classList.toggle("zoom");
+/* tourner la page affichée : la rotation est enregistrée dans le carnet (comme ⟳ dans l'onglet Fiches) */
+function fvRotate(){const v=FD.view;if(!v||v.gen)return;const P=state.photos&&state.photos[v.c];if(!P||!P[v.i])return;
+  P[v.i].rot=((P[v.i].rot||0)+90)%360;save();fvShow();if(!$("fDock").hidden)renderFD();if(typeof renderFP==="function")try{renderFP()}catch(e){}}
+$("fvRot").onclick=fvRotate;
 $("fvStage").onclick=e=>{if(e.target.tagName==="CANVAS")$("fvStage").classList.toggle("zoom")};
 document.addEventListener("keydown",e=>{
-  if(!$("fView").hidden){if(e.key==="Escape"){fvClose();e.preventDefault()}else if(e.key==="ArrowRight")fvStep(1);else if(e.key==="ArrowLeft")fvStep(-1);return}
+  if(!$("fView").hidden){if(e.key==="Escape"){fvClose();e.preventDefault()}else if(e.key==="ArrowRight")fvStep(1);else if(e.key==="ArrowLeft")fvStep(-1);else if(e.key==="r"||e.key==="R")fvRotate();return}
   if(!$("fDock").hidden){if(e.key==="Escape"){fdClose();e.preventDefault()}return}
   const t=e.target,typing=t&&(t.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
   if(!typing&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&(e.key==="f"||e.key==="F")){fdOpen();e.preventDefault()}
