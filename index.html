@@ -437,6 +437,36 @@ tr.gh .revb{width:auto;margin:0 0 0 10px;padding:3px 10px;font-size:.8rem;font-f
 .lerrform{display:flex;flex-direction:column;gap:6px}
 .lerrform input,.lerrform textarea{border:1px solid var(--line);border-radius:8px;padding:7px 10px;background:var(--surface);color:var(--ink);font:inherit;resize:vertical}
 .lerrform .btn{align-self:flex-start}
+/* ---------- Mes fiches : bouton toujours visible + bibliothèque + visionneuse ---------- */
+.ffab{position:fixed;left:max(16px,env(safe-area-inset-left,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:25;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;padding:10px 16px;font-weight:600;box-shadow:0 4px 14px rgba(0,0,0,.15)}
+.ffab:hover{border-color:var(--accent)}
+.fdock{position:fixed;inset:0;z-index:900;background:var(--bg);display:flex;flex-direction:column}
+.fdock-head{display:flex;gap:10px;align-items:center;padding:12px max(16px,env(safe-area-inset-right,0px)) 12px max(16px,env(safe-area-inset-left,0px));background:var(--surface);border-bottom:1px solid var(--line)}
+.fdock-head h2{margin:0;font-size:1.05rem;white-space:nowrap}
+.fdock-head input{flex:1;min-width:0;border:1px solid var(--line);border-radius:8px;padding:9px 12px;font:inherit;font-size:1rem;background:var(--bg);color:var(--ink)}
+.fdock-body{flex:1;overflow-y:auto;padding:16px max(16px,env(safe-area-inset-right,0px)) 40px max(16px,env(safe-area-inset-left,0px))}
+.fd-sec{max-width:1100px;margin:0 auto 22px}
+.fd-sec>h3{font-size:.8rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:0 0 10px}
+.fd-c{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:10px}
+.fd-c b{display:block;margin-bottom:8px}
+.fd-pages{display:flex;gap:10px;overflow-x:auto;padding-bottom:4px}
+.fd-pg{flex:none;border:1px solid var(--line);border-radius:8px;background:#f4f4f4;padding:0;width:150px;height:200px;overflow:hidden;cursor:zoom-in}
+.fd-pg:hover{border-color:var(--accent)}
+.fd-pg img{display:block;width:100%;height:100%;object-fit:contain}
+.fd-gen{display:flex;justify-content:space-between;gap:10px;width:100%;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin-bottom:8px;font:inherit;color:var(--ink)}
+.fd-gen:hover{border-color:var(--accent)}
+.fview{position:fixed;inset:0;z-index:960;background:rgba(10,14,26,.94);display:flex;flex-direction:column}
+.fview-bar{display:flex;align-items:center;gap:8px;padding:10px 14px;color:#fff}
+.fview-bar .t{flex:1;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fview-bar button{background:rgba(255,255,255,.12);color:#fff;border:0;border-radius:8px;padding:8px 12px;font:inherit;font-weight:600}
+.fview-bar button:hover{background:rgba(255,255,255,.24)}
+.fview-bar button[disabled]{opacity:.35}
+.fview-stage{flex:1;overflow:auto;display:flex;align-items:flex-start;justify-content:center;padding:0 12px 16px}
+.fview-stage canvas,.fview-stage img{display:block;max-width:100%;max-height:calc(100vh - 80px);width:auto;height:auto;margin:auto;background:#fff;cursor:zoom-in}
+.fview-stage.zoom canvas,.fview-stage.zoom img{max-width:none;max-height:none;cursor:zoom-out}
+.fview-stage .fc-sheet{margin:0 auto}
+.fview-msg{color:#fff;margin:auto;opacity:.8}
+@media print{.ffab,.fdock,.fview{display:none!important}}
 #printZone{display:none}
 @media print{
   @page{size:A4;margin:11mm}
@@ -779,6 +809,15 @@ tr.gh .revb{width:auto;margin:0 0 0 10px;padding:3px 10px;font-size:.8rem;font-f
   <div class="drow" id="tSet"><input type="number" id="tMin" min="0" max="600" value="25" aria-label="Minutes"> min <input type="number" id="tSec" min="0" max="59" value="0" aria-label="Secondes"> s</div>
   <div class="drow" id="tPresets"><button class="btn" type="button" data-tp="15">15 min</button><button class="btn" type="button" data-tp="25">25 min</button><button class="btn" type="button" data-tp="45">45 min</button><button class="btn" type="button" data-tp="60">1 h</button></div>
   <div class="tbtns"><button class="btn primary" id="tGo" type="button">Démarrer</button><button class="btn" id="tReset" type="button">Réinitialiser</button></div>
+</div>
+<button class="ffab" id="fFab" type="button" aria-label="Ouvrir mes fiches" title="Mes fiches (touche F)">📚 Mes fiches</button>
+<div class="fdock" id="fDock" hidden role="dialog" aria-label="Mes fiches">
+  <div class="fdock-head"><h2>Mes fiches</h2><input type="search" id="fdQ" placeholder="N° d'item ou mot-clé (ex. 243, thyroïde)" autocomplete="off" aria-label="Chercher une fiche"><button class="btn" id="fdClose" type="button" aria-label="Fermer">Fermer</button></div>
+  <div class="fdock-body" id="fdList"></div>
+</div>
+<div class="fview" id="fView" hidden role="dialog" aria-label="Fiche en grand">
+  <div class="fview-bar"><button id="fvPrev" type="button" aria-label="Page précédente">←</button><span class="t" id="fvT"></span><span id="fvN"></span><button id="fvNext" type="button" aria-label="Page suivante">→</button><button id="fvZoom" type="button">Zoom</button><button id="fvClose" type="button" aria-label="Fermer">✕</button></div>
+  <div class="fview-stage" id="fvStage"></div>
 </div>
 <div class="toast" id="toast" hidden></div>
 <div id="printZone"></div>
@@ -3202,6 +3241,59 @@ $("lerrReview").onclick=()=>{const a=lfArt();if(!a||!(a.errs||[]).length)return;
 
 
 $("todayLbl").textContent=new Date().toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long"});
+/* ---------- Mes fiches : bouton toujours visible, bibliothèque cherchable par item, visionneuse plein écran ---------- */
+const FD={q:"",view:null};
+function fdMatch(txt,q){if(!q)return true;txt=String(txt||"").toLowerCase();const n=q.match(/^\D*(\d+)\s*$/);
+  if(n)return (txt.match(/\d+/g)||[]).includes(n[1]);
+  return q.toLowerCase().split(/\s+/).every(w=>txt.includes(w))}
+function fdCourses(q){if(!state.photos||typeof state.photos!=="object")state.photos={};
+  return state.courses.filter(c=>fpOf(c).length&&fdMatch(label(c),q)).sort((a,b)=>(parseInt(a.item)||9999)-(parseInt(b.item)||9999))}
+function fdGen(q){return (state.fiches||[]).filter(f=>fdMatch(ficheTitle(f)+" "+(f.notion||""),q))}
+function renderFD(){
+  const q=FD.q.trim(),C=fdCourses(q),G=fdGen(q);
+  let h="";
+  if(C.length)h+=`<div class="fd-sec"><h3>Mes fiches manuscrites</h3>${C.map(c=>`<div class="fd-c"><b>${esc(label(c))}</b><div class="fd-pages">${fpOf(c).map((p,i)=>`<button type="button" class="fd-pg" data-fdc="${esc(c.id)}" data-fdi="${i}" aria-label="${esc(label(c))}, page ${i+1}"><img data-fdthumb="${esc(p.id)}" data-fdr="${p.rot||0}" alt=""></button>`).join("")}</div></div>`).join("")}</div>`;
+  if(G.length)h+=`<div class="fd-sec"><h3>Fiches rédigées par Claude</h3>${G.map(f=>`<button type="button" class="fd-gen" data-fdg="${esc(f.id)}"><span>${esc(ficheTitle(f))}</span><span class="num">${new Date(f.d).toLocaleDateString("fr-FR",{day:"numeric",month:"short"})}</span></button>`).join("")}</div>`;
+  if(!h)h=`<div class="fd-sec"><div class="empty">${q?"Aucune fiche pour « "+esc(q)+" ».":"Tes fiches apparaîtront ici : ajoute les photos de tes fiches dans l'onglet Fiches."}</div></div>`;
+  $("fdList").innerHTML=h;
+  $("fdList").querySelectorAll("img[data-fdthumb]").forEach(async im=>{
+    const id=im.dataset.fdthumb,rot=+im.dataset.fdr||0,k=id+"@"+rot;
+    if(!FLP.thumb[k]){const raw=await flRawImg(id);if(!raw){im.alt="Photo indisponible";return}FLP.thumb[k]=flRotCanvas(raw,rot,240).toDataURL("image/jpeg",.7)}
+    im.src=FLP.thumb[k];
+  });
+}
+function fdOpen(){if(!CLE){toast("Ouvre d'abord ton carnet avec ta clé.");return}$("fDock").hidden=false;renderFD();setTimeout(()=>$("fdQ").focus(),30)}
+function fdClose(){$("fDock").hidden=true}
+async function fvShow(){
+  const v=FD.view;if(!v)return;const st=$("fvStage");st.classList.remove("zoom");
+  if(v.gen){const f=(state.fiches||[]).find(x=>x.id===v.gen);$("fvT").textContent=f?ficheTitle(f):"Fiche";$("fvN").textContent="";$("fvPrev").disabled=$("fvNext").disabled=true;$("fvZoom").hidden=true;
+    st.innerHTML=f?`<article class="fc-sheet">${ficheHTML(f)}</article>`:'<div class="fview-msg">Fiche introuvable.</div>';return}
+  const c=state.courses.find(x=>x.id===v.c),P=c?fpOf(c):[];if(!c||!P.length){fvClose();return}
+  v.i=Math.max(0,Math.min(v.i,P.length-1));const p=P[v.i];
+  $("fvT").textContent=label(c);$("fvN").textContent=`Page ${v.i+1}/${P.length}`;$("fvPrev").disabled=v.i===0;$("fvNext").disabled=v.i===P.length-1;$("fvZoom").hidden=false;
+  st.innerHTML='<div class="fview-msg">Chargement de la page…</div>';
+  const raw=await flRawImg(p.id);if(FD.view!==v||v.i!==P.indexOf(p))return;
+  if(!raw){st.innerHTML='<div class="fview-msg">Photo indisponible (vérifie ta connexion).</div>';return}
+  const cv=flRotCanvas(raw,p.rot||0,2400);cv.setAttribute("aria-label",label(c)+", page "+(v.i+1));st.innerHTML="";st.appendChild(cv);
+}
+function fvOpen(view){FD.view=view;$("fView").hidden=false;fvShow()}
+function fvClose(){$("fView").hidden=true;FD.view=null;$("fvStage").innerHTML=""}
+function fvStep(d){const v=FD.view;if(!v||v.gen)return;const c=state.courses.find(x=>x.id===v.c),n=c?fpOf(c).length:0;const j=v.i+d;if(j<0||j>=n)return;v.i=j;fvShow()}
+$("fFab").onclick=()=>$("fDock").hidden?fdOpen():fdClose();
+$("fdClose").onclick=fdClose;
+$("fdQ").oninput=()=>{FD.q=$("fdQ").value;renderFD()};
+$("fdQ").onkeydown=e=>{if(e.key==="Enter"){const b=$("fdList").querySelector("[data-fdc],[data-fdg]");if(b)b.click()}};
+$("fdList").onclick=e=>{const b=e.target.closest("[data-fdc]"),g=e.target.closest("[data-fdg]");
+  if(b)fvOpen({c:b.dataset.fdc,i:+b.dataset.fdi});else if(g)fvOpen({gen:g.dataset.fdg})};
+$("fvPrev").onclick=()=>fvStep(-1);$("fvNext").onclick=()=>fvStep(1);$("fvClose").onclick=fvClose;
+$("fvZoom").onclick=()=>$("fvStage").classList.toggle("zoom");
+$("fvStage").onclick=e=>{if(e.target.tagName==="CANVAS")$("fvStage").classList.toggle("zoom")};
+document.addEventListener("keydown",e=>{
+  if(!$("fView").hidden){if(e.key==="Escape"){fvClose();e.preventDefault()}else if(e.key==="ArrowRight")fvStep(1);else if(e.key==="ArrowLeft")fvStep(-1);return}
+  if(!$("fDock").hidden){if(e.key==="Escape"){fdClose();e.preventDefault()}return}
+  const t=e.target,typing=t&&(t.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+  if(!typing&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&(e.key==="f"||e.key==="F")){fdOpen();e.preventDefault()}
+});
 $("dows").innerHTML=["L","M","M","J","V","S","D"].map(d=>`<div class="dow">${d}</div>`).join("");
 try{const raw=localStorage.getItem("carnet-revisions");if(raw)state=JSON.parse(raw)}catch(e){}
 migrate();render();
