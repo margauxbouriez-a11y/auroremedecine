@@ -467,6 +467,7 @@ tr.gh .revb{width:auto;margin:0 0 0 10px;padding:3px 10px;font-size:.8rem;font-f
 .fview-stage .fc-sheet{margin:0 auto}
 .fview-msg{color:#fff;margin:auto;opacity:.8}
 @media print{.ffab,.fdock,.fview{display:none!important}}
+.fapp .ffab,.fapp #fdClose{display:none}
 #printZone{display:none}
 @media print{
   @page{size:A4;margin:11mm}
@@ -3243,6 +3244,9 @@ $("lerrReview").onclick=()=>{const a=lfArt();if(!a||!(a.errs||[]).length)return;
 $("todayLbl").textContent=new Date().toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long"});
 /* ---------- Mes fiches : bouton toujours visible, bibliothèque cherchable par item, visionneuse plein écran ---------- */
 const FD={q:"",view:null};
+/* mode appli « Mes fiches » (…/auroremedecine/?fiches) : s'ouvre directement sur la bibliothèque, à installer dans le Dock */
+const FAPP=/[?&]fiches(=|&|$)/.test(location.search);
+if(FAPP){document.title="Mes fiches";document.body.classList.add("fapp")}
 function fdMatch(txt,q){if(!q)return true;txt=String(txt||"").toLowerCase();const n=q.match(/^\D*(\d+)\s*$/);
   if(n)return (txt.match(/\d+/g)||[]).includes(n[1]);
   return q.toLowerCase().split(/\s+/).every(w=>txt.includes(w))}
@@ -3301,7 +3305,7 @@ migrate();render();
 const API="https://margauxbouriez2.app.n8n.cloud/webhook/carnet-revisions";
 const V={state:0,edn:0,lca:0};
 let CLE=null;
-try{const m=location.hash.match(/k=([\w-]+)/);if(m){localStorage.setItem("carnet-cle",m[1]);history.replaceState(null,"",location.pathname+location.search)}CLE=localStorage.getItem("carnet-cle")}catch(e){}
+try{const m=location.hash.match(/k=([\w-]+)/);if(m){localStorage.setItem("carnet-cle",m[1]);if(!FAPP)history.replaceState(null,"",location.pathname+location.search)}CLE=localStorage.getItem("carnet-cle")}catch(e){}
 try{Object.assign(V,JSON.parse(localStorage.getItem("carnet-versions")||"{}"))}catch(e){}
 const keepV=()=>{try{localStorage.setItem("carnet-versions",JSON.stringify(V))}catch(e){}};
 function telecharger(name,blob){const u=URL.createObjectURL(blob),a=document.createElement("a");a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000)}
@@ -3338,6 +3342,7 @@ async function sync(first){
     if(!r.ok&&r.erreur==="cle"){try{localStorage.removeItem("carnet-cle")}catch(e){}CLE=null;ref=null;$("cleBox").hidden=false;$("saved").textContent=" · clé incorrecte";return}
     if(r.vide){if(await importer()){toast("Ton carnet a été copié dans n8n.");r=await api({action:"get",versions:{}})}else if(state.courses.length){ref&&ref.set({courses:state.courses,sessions:state.sessions,lca:state.lca,events:state.events,updatedAt:new Date().toISOString()})}}
     if(r.ok&&r.docs)appliquer(r.docs);
+    if(!$("fDock").hidden)renderFD();
     ref=REF;if(!saveTimer)$("saved").textContent=" · synchronisé";
   }catch(e){$("saved").textContent=" · hors ligne, enregistré sur cet appareil"}
   finally{syncing=false}
@@ -3350,6 +3355,8 @@ const REF={set:async(data)=>{
 }};
 $("cleForm").onsubmit=e=>{e.preventDefault();const v=$("cleIn").value.trim();if(!v)return;CLE=v;try{localStorage.setItem("carnet-cle",v)}catch(e){}$("cleBox").hidden=true;sync(true)};
 alertes();
+if(FAPP&&CLE)fdOpen();
+if(FAPP)$("cleForm").addEventListener("submit",()=>setTimeout(()=>{if(CLE)fdOpen()},0));
 if(!CLE){$("cleBox").hidden=false;$("saved").textContent=" · enregistré sur cet appareil"}
 else{ref=REF;sync(true)}
 setInterval(()=>{if(!document.hidden)sync(false)},60000);
