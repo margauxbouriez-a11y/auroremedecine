@@ -246,6 +246,16 @@ tr.gh .revb{width:auto;margin:0 0 0 10px;padding:3px 10px;font-size:.8rem;font-f
 .pchips{display:flex;gap:6px;flex-wrap:wrap}
 .pchip{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line);border-radius:999px;padding:3px 4px 3px 10px;font-size:.8rem;background:var(--bg)}
 .pchip button{border:0;background:none;color:var(--muted);font-size:.9rem;padding:0 4px}
+.prio-row{display:flex;flex-wrap:wrap;gap:6px}
+.prio-b{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:5px 11px;font:inherit;font-size:.84rem;background:var(--bg);color:var(--ink);cursor:pointer;text-align:left}
+.prio-b::before{content:"";width:10px;height:10px;border-radius:50%;border:1.5px solid var(--muted);flex:none}
+.prio-b.v{border-color:var(--done)}.prio-b.v::before{background:var(--done);border-color:var(--done)}
+.prio-b.o{border-color:var(--mid)}.prio-b.o::before{background:var(--mid);border-color:var(--mid)}
+.prio-b.r{border-color:var(--todo)}.prio-b.r::before{background:var(--todo);border-color:var(--todo)}
+.prio-c summary{cursor:pointer;font-size:.88rem;font-weight:600}
+.prio-c input{width:100%;margin:8px 0;border:1px solid var(--line);border-radius:8px;padding:7px 10px;font:inherit;background:var(--bg);color:var(--ink)}
+.prio-c .prio-row{max-height:22vh;overflow:auto}
+.prio-leg{font-size:.8rem;color:var(--muted)}
 .planprev{border:1px solid var(--line);border-radius:8px;padding:10px;background:var(--bg);font-size:.86rem;display:flex;flex-direction:column;gap:6px}
 .planprev .warn{color:var(--todo,#d1495b);font-weight:600}
 .planprev ol{margin:0;padding-left:0;list-style:none;display:flex;flex-direction:column;gap:3px;max-height:26vh;overflow:auto}
@@ -748,6 +758,10 @@ tr.gh .revb{width:auto;margin:0 0 0 10px;padding:3px 10px;font-size:.8rem;font-f
     <label class="planr"><input type="checkbox" id="plRepos"> ni le lendemain d'une garde de 24 h</label>
     <div class="planr"><span>Garder libres les</span><input type="number" id="plMarge" min="0" max="30" style="width:4.5em" aria-label="Jours libres avant l'examen"><span>derniers jours avant l'examen (relecture)</span></div>
     <label class="planf"><span class="label full">Items à planifier</span><select id="plScope" class="full"><option value="all">Tous les items de l'examen (un tour complet)</option><option value="left">Seulement ceux pas encore terminés (moins de 3 révisions)</option></select></label>
+    <div class="label">Priorités</div>
+    <div class="prio-leg">Clique pour changer la couleur : <b style="color:var(--done)">vert</b> = révisé en premier (le plus loin de l'examen), <b style="color:var(--mid)">orange</b> = vers la fin, <b style="color:var(--todo)">rouge</b> = en dernier (le plus près de l'examen). Sans couleur : entre les verts et les oranges. La couleur d'un cours passe avant celle de sa matière.</div>
+    <div class="prio-row" id="plPrioM"></div>
+    <details class="prio-c" id="plPrioBox"><summary>Priorités par cours (<span id="plPrioN">0</span>)</summary><input type="search" id="plPrioQ" placeholder="N° d'item ou nom du cours" autocomplete="off" aria-label="Chercher un cours"><div class="prio-row" id="plPrioC"></div></details>
     <div class="planprev" id="plPrev"></div>
     <div class="drow" style="justify-content:space-between"><button class="btn" id="plClear" type="button">Effacer le planning auto</button><button class="btn primary" id="plGo" type="button">Créer le planning</button></div>
   </div>
@@ -1196,6 +1210,22 @@ function plCfg(id){const c=(state.planif||{})[id]||{};return{date:c.date||"",sta
 function plRead(){return{date:$("plDate").value,start:$("plStart").value,dows:[...$("plDows").querySelectorAll("input:checked")].map(i=>+i.value),breaks:plCfg(plEx).breaks,garde:$("plGarde").checked,repos:$("plRepos").checked,marge:Math.max(0,Math.min(30,parseInt($("plMarge").value)||0)),scope:$("plScope").value}}
 function plStore(){if(!state.planif)state.planif={};state.planif[plEx]=plRead()}
 const plMine=s=>s.auto&&s.auto===plEx&&!s.done&&typeOf(s)===mode;
+/* priorités du planning auto : v = vert (en premier), o = orange, r = rouge (juste avant l'examen) */
+const PRIO_NEXT={"":"v",v:"o",o:"r",r:""},PRIO_ORD={v:0,"":1,o:2,r:3},PRIO_RANK={"":0,v:1,o:2,r:3};
+function prioStore(){if(!state.planif)state.planif={};const p=state.planif.__prio;if(!p||typeof p!=="object")state.planif.__prio={m:{},c:{}};const q=state.planif.__prio;q.m=q.m||{};q.c=q.c||{};return q}
+function prioOf(c){const p=prioStore();if(p.c[c.id])return p.c[c.id];let best="";for(const m of c.subjects||[]){const x=p.m[norm(m)]||"";if(PRIO_RANK[x]>PRIO_RANK[best])best=x}return best}
+function plSubjects(){const e=examOf(plEx);const L=e?e.subjects.slice():subjects().map(norm);const seen=new Set(),out=[];
+  for(const n of L){if(seen.has(n))continue;seen.add(n);const c=state.courses.find(c=>(c.subjects||[]).some(m=>norm(m)===n));out.push({n,name:c?c.subjects.find(m=>norm(m)===n):n})}return out}
+function plPrioRender(){
+  const p=prioStore();
+  $("plPrioM").innerHTML=plSubjects().map(x=>`<button type="button" class="prio-b ${p.m[x.n]||""}" data-prm="${esc(x.n)}">${esc(x.name)}</button>`).join("")||'<span class="prio-leg">Aucune matière pour cet examen.</span>';
+  const q=($("plPrioQ").value||"").trim().toLowerCase(),num=(q.match(/^\D*(\d+)\s*$/)||[])[1];
+  let L=state.courses.filter(c=>inExam(c,plEx));
+  $("plPrioN").textContent=L.filter(c=>p.c[c.id]).length;
+  if(q)L=L.filter(c=>num?(String(c.item||"").match(/\d+/g)||[]).includes(num):label(c).toLowerCase().includes(q));
+  L.sort((a,b)=>(p.c[b.id]?1:0)-(p.c[a.id]?1:0)||firstNum(a.item)-firstNum(b.item)||a.name.localeCompare(b.name,"fr"));
+  $("plPrioC").innerHTML=L.slice(0,80).map(c=>`<button type="button" class="prio-b ${p.c[c.id]||""}" data-prc="${esc(c.id)}">${esc(label(c))}</button>`).join("")+(L.length>80?`<span class="prio-leg">… ${L.length-80} autres : précise ta recherche.</span>`:"")||'<span class="prio-leg">Aucun cours trouvé.</span>';
+}
 function plCompute(cfg){
   const start=cfg.start&&cfg.start>todayIso?cfg.start:todayIso;
   if(!cfg.date)return{err:"Indique la date de l'examen."};
@@ -1218,13 +1248,14 @@ function plCompute(cfg){
   let items=state.courses.filter(c=>inExam(c,plEx));const tot=items.length;
   if(cfg.scope==="left")items=items.filter(c=>stats(c).st!=="done");
   const already=items.filter(c=>planned.has(c.id)).length;
-  items=items.filter(c=>!planned.has(c.id)).sort((a,b)=>rank(a)-rank(b)||String(a.subjects[0]||"").localeCompare(String(b.subjects[0]||""),"fr")||firstNum(a.item)-firstNum(b.item)||a.name.localeCompare(b.name,"fr"));
+  items=items.filter(c=>!planned.has(c.id)).sort((a,b)=>PRIO_ORD[prioOf(a)]-PRIO_ORD[prioOf(b)]||rank(a)-rank(b)||String(a.subjects[0]||"").localeCompare(String(b.subjects[0]||""),"fr")||firstNum(a.item)-firstNum(b.item)||a.name.localeCompare(b.name,"fr"));
   /* on tient compte de ce qui est déjà prévu chaque jour pour équilibrer la charge */
   const load=days.map(k=>keep.filter(s=>s.date===k&&!s.done&&typeOf(s)===mode).length);
   let R=items.length,ex=load.reduce((a,b)=>a+b,0),i0=0;const out=[];
   days.forEach((k,i)=>{const q=Math.min(R,Math.max(0,Math.ceil((R+ex)/(days.length-i))-load[i]));ex-=load[i];out.push([k,items.slice(i0,i0+q)]);i0+=q;R-=q});
   const per=out.map(d=>d[1].length+load[days.indexOf(d[0])]);
-  return{start,days:out,rest,tot,already,n:items.length,max:Math.max(...per),avg:items.length/days.length,old:state.sessions.filter(plMine).length};
+  const nPrio={v:0,o:0,r:0};for(const c of items){const x=prioOf(c);if(x)nPrio[x]++}
+  return{nPrio,start,days:out,rest,tot,already,n:items.length,max:Math.max(...per),avg:items.length/days.length,old:state.sessions.filter(plMine).length};
 }
 function plPreview(){
   const r=plCompute(plRead()),P=$("plPrev");$("plGo").disabled=!!r.err||!r.n;
@@ -1233,6 +1264,7 @@ function plPreview(){
   const nd=r.days.length,av=r.avg<1?"1 item tous les "+Math.round(1/r.avg)+" jours":"environ "+(Math.round(r.avg*10)/10).toString().replace(".",",")+" items par jour";
   const fd=k=>new Date(k+"T12:00").toLocaleDateString("fr-FR",{weekday:"short",day:"2-digit",month:"2-digit"});
   P.innerHTML=`<div><b>${r.n} items</b> sur <b>${nd} jours de révision</b> (${r.rest} jours de pause) : ${av}${r.max>Math.ceil(r.avg)?", jusqu'à "+r.max+" les jours déjà chargés":""}.</div>`
+    +(r.nPrio.v||r.nPrio.o||r.nPrio.r?`<div>Priorités : ${[r.nPrio.v?`<b style="color:var(--done)">${r.nPrio.v} vert${r.nPrio.v>1?"s":""}</b> en premier`:"",r.nPrio.o?`<b style="color:var(--mid)">${r.nPrio.o} orange${r.nPrio.o>1?"s":""}</b> vers la fin`:"",r.nPrio.r?`<b style="color:var(--todo)">${r.nPrio.r} rouge${r.nPrio.r>1?"s":""}</b> juste avant l'examen`:""].filter(Boolean).join(", ")}.</div>`:"")
     +(r.already?`<div class="saved">${r.already>1?r.already+" items déjà prévus dans ton calendrier sont gardés tels quels":"1 item déjà prévu dans ton calendrier est gardé tel quel"}.</div>`:"")
     +(r.old?`<div class="saved">L'ancien planning auto (${r.old} révisions non faites, retards compris) sera remplacé.</div>`:"")
     +(r.avg>15?`<div class="warn">C'est beaucoup par jour : avance la date de début, enlève des pauses ou choisis « seulement ceux pas encore terminés ».</div>`:"")
@@ -1243,7 +1275,7 @@ function plFill(){
   $("plDate").value=c.date;$("plStart").value=c.start&&c.start>todayIso?c.start:todayIso;$("plStart").min=todayIso;
   $("plDows").innerHTML=DOWS7.map((d,i)=>`<label class="${c.dows.includes(i)?"on":""}"><input type="checkbox" value="${i}"${c.dows.includes(i)?" checked":""}>${d}</label>`).join("");
   $("plGarde").checked=c.garde;$("plRepos").checked=c.repos;$("plMarge").value=c.marge;$("plScope").value=c.scope;
-  plBreaks();plPreview();
+  $("plPrioQ").value="";plBreaks();plPrioRender();plPreview();
 }
 function plBreaks(){const b=plCfg(plEx).breaks;$("plBreaks").innerHTML=b.map((x,i)=>`<span class="pchip">${x.to&&x.to!==x.from?"du "+fmt(x.from)+" au "+fmt(x.to):fmt(x.from)}<button type="button" data-plrm="${i}" aria-label="Retirer cette pause">×</button></span>`).join("")}
 function plLast(){let v="all";try{v=localStorage.getItem("carnet-plan-exam")||"all"}catch(e){}return v==="all"||examOf(v)?v:"all"}
@@ -1257,9 +1289,13 @@ $("planDlg").addEventListener("click",e=>{if(e.target.id==="planDlg")$("planDlg"
 $("plExam").onchange=()=>{plStore();plEx=$("plExam").value;plFill()};
 $("planDlg").addEventListener("change",e=>{
   if(e.target.closest("#plDows"))e.target.parentElement.classList.toggle("on",e.target.checked);
-  if(e.target.id!=="plExam"&&e.target.id!=="plFrom"&&e.target.id!=="plTo"){plStore();plPreview()}
+  if(e.target.id!=="plExam"&&e.target.id!=="plFrom"&&e.target.id!=="plTo"&&e.target.id!=="plPrioQ"){plStore();plPreview()}
 });
 $("plMarge").oninput=()=>{plStore();plPreview()};
+$("planDlg").addEventListener("click",e=>{const m=e.target.closest("[data-prm]"),c=e.target.closest("[data-prc]");if(!m&&!c)return;
+  const p=prioStore(),T=m?p.m:p.c,k=m?m.dataset.prm:c.dataset.prc,nx=PRIO_NEXT[T[k]||""];if(nx)T[k]=nx;else delete T[k];
+  plStore();plPrioRender();plPreview();save()});
+$("plPrioQ").oninput=plPrioRender;
 $("plAdd").onclick=()=>{
   let f=$("plFrom").value,t=$("plTo").value||f;if(!f){$("plFrom").focus();return}if(t<f)[f,t]=[t,f];
   plStore();state.planif[plEx].breaks=state.planif[plEx].breaks.concat({from:f,to:t}).sort((a,b)=>a.from.localeCompare(b.from));
