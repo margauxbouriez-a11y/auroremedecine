@@ -289,6 +289,7 @@ tr.gh .revb{width:auto;margin:0 0 0 10px;padding:3px 10px;font-size:.8rem;font-f
 @media (max-width:900px){.fcgrid{grid-template-columns:minmax(0,1fr)}}
 .fc-form select{border:1px solid var(--line);border-radius:8px;padding:7px 8px;background:var(--surface);color:var(--ink);font:inherit}
 .fc-form button:disabled,#fcAdd:disabled,.fc-chips button:disabled,#fcPrint:disabled,#fcDel:disabled{opacity:.5;cursor:default}
+.fc-q{width:100%;box-sizing:border-box;margin-top:16px;padding:10px 12px;font:inherit;font-size:16px;border:1px solid var(--line,#d0d5dd);border-radius:10px;background:var(--card,#fff);color:inherit}
 .fc-list{display:flex;flex-direction:column;gap:6px;max-height:55vh;overflow:auto}
 .fc-item{display:flex;gap:8px;align-items:center;text-align:left;padding:7px 9px;border-radius:8px;border:1px solid var(--line);background:var(--surface);font-size:.86rem}
 .fc-item:hover{border-color:var(--accent)}
@@ -554,7 +555,8 @@ tr.gh .revb{width:auto;margin:0 0 0 10px;padding:3px 10px;font-size:.8rem;font-f
         </form>
         <datalist id="fcItems"></datalist>
         <p class="hint" id="fcStatus">Claude rédige une fiche A4 en 20 à 40 secondes. Tes fiches sont enregistrées dans le carnet, sur tous tes appareils.</p>
-        <div class="lhead" style="margin-top:16px"><h2>Mes fiches</h2><span class="label num" id="fcN"></span></div>
+        <input type="search" id="fcQ" class="fc-q" placeholder="Chercher une fiche : n° d'item ou mot-clé (ex. 27, toxoplasmose)" autocomplete="off" aria-label="Chercher dans mes fiches">
+        <div class="lhead" style="margin-top:12px"><h2>Mes fiches</h2><span class="label num" id="fcN"></span></div>
         <div class="fc-list" id="fcList"></div>
         <div class="lhead" style="margin-top:22px"><h2>Photos de mes fiches</h2><span class="label num" id="fpN"></span></div>
         <div class="addrow fc-form"><input type="text" id="fpItem" list="fpItems" placeholder="Cours (ex. 243)" autocomplete="off" aria-label="Cours de la fiche"><label class="btn primary fp-add">Ajouter les photos<input type="file" id="fpImg" accept="image/*" multiple hidden></label></div>
@@ -1749,13 +1751,15 @@ function ficheHTML(f){
   const t=(f.blocks||[]).find(b=>b.type==="titre")||{};
   return `<header class="fc-head"><div class="fc-kick">${esc(t.matiere||"Fiche de révision")}</div><h2 class="fc-title">${esc(t.titre||f.notion||"")}</h2></header>${(f.blocks||[]).map(ficheBlock).join("")}<footer class="fc-foot"><span>Carnet de révisions · fiche générée par IA, à vérifier avec le collège</span><span>${new Date(f.d).toLocaleDateString("fr-FR")}</span></footer>`;
 }
+function ficheTxt(f){try{return JSON.stringify(f.blocks||[]).replace(/"[a-zA-Z]+":/g," ").replace(/<[^>]+>/g," ")}catch(e){return ""}}
 function ficheCur(){return state.fiches.find(x=>x.id===FC.cur)||null}
 function renderFiches(){
   renderFP();
   const L=state.fiches;
   if(!ficheCur())FC.cur=L.length?L[0].id:null;
-  $("fcN").textContent=L.length?L.length+" fiche"+(L.length>1?"s":""):"";
-  $("fcList").innerHTML=L.length?L.map(f=>`<button type="button" class="fc-item${FC.cur===f.id?" on":""}" data-fiche="${esc(f.id)}"><span class="nm2">${esc(ficheTitle(f))}</span><span class="num">${new Date(f.d).toLocaleDateString("fr-FR",{day:"numeric",month:"short"})}</span></button>`).join(""):'<div class="empty">Tes fiches apparaîtront ici.</div>';
+  const fq=$("fcQ").value.trim(),LF=fq?L.filter(f=>fdMatch(ficheTitle(f)+" "+(f.notion||"")+" "+ficheTxt(f),fq)):L;
+  $("fcN").textContent=L.length?(fq?LF.length+" / ":"")+L.length+" fiche"+(L.length>1?"s":""):"";
+  $("fcList").innerHTML=fq&&L.length&&!LF.length?'<div class="empty">Aucune fiche ne correspond.</div>':L.length?LF.map(f=>`<button type="button" class="fc-item${FC.cur===f.id?" on":""}" data-fiche="${esc(f.id)}"><span class="nm2">${esc(ficheTitle(f))}</span><span class="num">${new Date(f.d).toLocaleDateString("fr-FR",{day:"numeric",month:"short"})}</span></button>`).join(""):'<div class="empty">Tes fiches apparaîtront ici.</div>';
   $("fcItems").innerHTML=state.courses.map(c=>`<option value="${esc(label(c))}"></option>`).join("");
   const f=ficheCur();
   $("fcPrint").disabled=$("fcDel").disabled=!f||FC.busy;$("fcMore").hidden=!f;
@@ -1807,6 +1811,8 @@ async function ficheAdd(extra){
 $("fcMore").onsubmit=e=>{e.preventDefault();ficheAdd($("fcExtra").value.trim())};
 $("fcChips").innerHTML=["Posologies du traitement","Examens complémentaires","Diagnostics différentiels","Complications","Tableau comparatif","Moyen mnémotechnique","Points clés pour l'ECOS"].map(t=>`<button type="button" data-add="${esc(t)}">+ ${esc(t)}</button>`).join("");
 $("fcChips").onclick=e=>{const b=e.target.closest("[data-add]");if(b)ficheAdd("Ajoute : "+b.dataset.add.toLowerCase())};
+$("fcQ").oninput=()=>renderFiches();
+$("fcQ").onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();const b=$("fcList").querySelector("[data-fiche]");if(b)b.click();else{const p=$("fpList").querySelector(".fp-item");if(p)p.scrollIntoView({behavior:"smooth",block:"center"})}}};
 $("fcList").onclick=e=>{const b=e.target.closest("[data-fiche]");if(!b||FC.busy)return;FC.cur=b.dataset.fiche;renderFiches();if(window.innerWidth<900)$("fcSheet").scrollIntoView({behavior:"smooth",block:"start"})};
 $("fcStop").onclick=()=>{if(FC.ctl)FC.ctl.abort()};
 $("fcDel").onclick=()=>{
@@ -2928,12 +2934,12 @@ function fpCourse(v){
 }
 function renderFP(){
   if(!state.photos||typeof state.photos!=="object")state.photos={};
-  const L=state.courses.filter(c=>fpOf(c).length);
-  $("fpN").textContent=L.length?L.length+" cours":"";
+  const A=state.courses.filter(c=>fpOf(c).length),fq=$("fcQ").value.trim(),L=fq?A.filter(c=>fdMatch(label(c)+" "+(c.name||""),fq)):A;
+  $("fpN").textContent=A.length?(fq?L.length+" / ":"")+A.length+" cours":"";
   $("fpItems").innerHTML=state.courses.map(c=>`<option value="${esc(label(c))}"></option>`).join("");
   $("fpList").innerHTML=L.length?L.map(c=>{const P=fpOf(c);return `<div class="fp-item"><div class="fp-head"><b>${esc(label(c))}</b><span class="num">${P.length} page${P.length>1?"s":""}</span></div>
     <div class="fl-photos">${P.map((p,i)=>`<div class="fl-ph"><img data-fpthumb="${esc(p.id)}" data-fpr="${p.rot||0}" alt="Page ${i+1}"><div class="bar"><span>Page ${i+1}</span><span><button type="button" data-fprot="${esc(c.id)}|${i}" aria-label="Tourner la page ${i+1}" title="Tourner">⟳</button><button type="button" data-fprm="${esc(c.id)}|${i}" aria-label="Retirer la page ${i+1}" title="Retirer">×</button></span></div></div>`).join("")}</div>
-    <div class="qz-actions"><button class="btn primary" type="button" data-fpgo="${esc(c.id)}">Faire les flashcards</button><button class="btn" type="button" data-fpclaude="${esc(c.id)}">Demander à Claude</button><label class="btn">Ajouter des pages<input type="file" accept="image/*" multiple data-fpadd="${esc(c.id)}" hidden></label></div></div>`}).join(""):'<div class="empty">Aucune photo pour l\'instant : choisis un cours, puis ajoute les photos de ta fiche.</div>';
+    <div class="qz-actions"><button class="btn primary" type="button" data-fpgo="${esc(c.id)}">Faire les flashcards</button><button class="btn" type="button" data-fpclaude="${esc(c.id)}">Demander à Claude</button><label class="btn">Ajouter des pages<input type="file" accept="image/*" multiple data-fpadd="${esc(c.id)}" hidden></label></div></div>`}).join(""):fq&&A.length?'<div class="empty">Aucune photo de fiche ne correspond.</div>':'<div class="empty">Aucune photo pour l\'instant : choisis un cours, puis ajoute les photos de ta fiche.</div>';
   setTimeout(()=>$("fpList").querySelectorAll("img[data-fpthumb]:not([src])").forEach(async im=>{
     const id=im.dataset.fpthumb,rot=+im.dataset.fpr||0,k=id+"@"+rot;
     if(!FLP.thumb[k]){const raw=await flRawImg(id);if(!raw){im.alt="Photo indisponible";return}FLP.thumb[k]=flRotCanvas(raw,rot,240).toDataURL("image/jpeg",.7)}
@@ -3283,9 +3289,9 @@ const FD={q:"",view:null};
 /* mode appli « Mes fiches » (…/auroremedecine/?fiches) : s'ouvre directement sur la bibliothèque, à installer dans le Dock */
 const FAPP=/[?&]fiches(=|&|$)/.test(location.search);
 if(FAPP){document.title="Mes fiches";document.body.classList.add("fapp")}
-function fdMatch(txt,q){if(!q)return true;txt=String(txt||"").toLowerCase();const n=q.match(/^\D*(\d+)\s*$/);
+function fdMatch(txt,q){q=norm(q);if(!q)return true;txt=norm(txt);const n=q.match(/^\D*(\d+)\s*$/);
   if(n)return (txt.match(/\d+/g)||[]).includes(n[1]);
-  return q.toLowerCase().split(/\s+/).every(w=>txt.includes(w))}
+  return q.split(/\s+/).every(w=>txt.includes(w))}
 function fdCourses(q){if(!state.photos||typeof state.photos!=="object")state.photos={};
   return state.courses.filter(c=>fpOf(c).length&&fdMatch(label(c),q)).sort((a,b)=>(parseInt(a.item)||9999)-(parseInt(b.item)||9999))}
 function fdGen(q){return (state.fiches||[]).filter(f=>fdMatch(ficheTitle(f)+" "+(f.notion||""),q))}
