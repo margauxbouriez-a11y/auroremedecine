@@ -3010,14 +3010,34 @@ async function flDlApkg(s,deck){
 /* ---------- Photos de mes fiches manuscrites, rangées par cours (onglet Fiches) ----------
    state.photos[idDuCours] = [{id (Google Drive du carnet), rot, nom, d}] ; « Faire les flashcards » envoie ces pages au générateur photo. */
 FLP.raw=FLP.raw||{};FLP.thumb={};
-async function flRawImg(id){
+/* photos demandées 2 par 2 (toutes d'un coup, elles saturent la mémoire de n8n, qui coupe alors le carnet), avec un nouvel essai,
+   puis gardées sur l'appareil : elles ne sont téléchargées qu'une fois */
+const FQ={n:0,file:[]};
+function fqSuite(){while(FQ.n<2&&FQ.file.length){const j=FQ.file.shift();FQ.n++;j.f().then(j.ok,j.ko).finally(()=>{FQ.n--;fqSuite()})}}
+function fqAjoute(id,f,urgent){return new Promise((ok,ko)=>{FQ.file[urgent?"unshift":"push"]({id,f,ok,ko});fqSuite()})}
+function fqDevant(id){const i=FQ.file.findIndex(j=>j.id===id);if(i>0)FQ.file.unshift(FQ.file.splice(i,1)[0])}
+const fqCle=id=>"https://carnet.local/photo/"+encodeURIComponent(id);
+async function fqLocal(id){try{const r=await (await caches.open("carnet-photos")).match(fqCle(id));return r?await r.blob():null}catch(e){return null}}
+async function fqGarde(id,b){try{await (await caches.open("carnet-photos")).put(fqCle(id),new Response(b,{headers:{"Content-Type":b.type||"image/jpeg"}}))}catch(e){}}
+async function fqTelecharge(id,cle){
+  for(let essai=0;;essai++){
+    try{
+      const r=await fetch(FILE_API,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({k:cle,action:"get",id})});
+      if(!r.ok||/json/.test(r.headers.get("content-type")||""))throw new Error("get");
+      return await r.blob();
+    }catch(e){if(essai>=1)throw e;await new Promise(z=>setTimeout(z,3000))}
+  }
+}
+async function flRawImg(id,urgent){
   if(FLP.raw[id])return FLP.raw[id];
   let cle=null;try{cle=CLE}catch(e){}
   if(/^local-/.test(id)||!cle)return null;
+  if(urgent)fqDevant(id);
   if(!FLP.wait[id])FLP.wait[id]=(async()=>{
-    const r=await fetch(FILE_API,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({k:cle,action:"get",id})});
-    if(!r.ok||/json/.test(r.headers.get("content-type")||""))throw new Error("get");
-    return FLP.raw[id]=await flLoadImg(await r.blob());
+    const garde=await fqLocal(id);
+    if(garde)try{return FLP.raw[id]=await flLoadImg(garde)}catch(e){}
+    const b=await fqAjoute(id,()=>fqTelecharge(id,cle),urgent),im=await flLoadImg(b);
+    fqGarde(id,b);return FLP.raw[id]=im;
   })().catch(()=>{delete FLP.wait[id];return null});
   return FLP.wait[id];
 }
@@ -3412,7 +3432,7 @@ async function fvShow(){
   v.i=Math.max(0,Math.min(v.i,P.length-1));const p=P[v.i];
   $("fvT").textContent=label(c);$("fvN").textContent=`Page ${v.i+1}/${P.length}`;$("fvPrev").disabled=v.i===0;$("fvNext").disabled=v.i===P.length-1;$("fvZoom").hidden=false;$("fvRot").hidden=false;
   st.innerHTML='<div class="fview-msg">Chargement de la page…</div>';
-  const raw=await flRawImg(p.id);if(FD.view!==v||v.i!==P.indexOf(p))return;
+  const raw=await flRawImg(p.id,true);if(FD.view!==v||v.i!==P.indexOf(p))return;
   if(!raw){st.innerHTML='<div class="fview-msg">Photo indisponible (vérifie ta connexion).</div>';return}
   const cv=flRotCanvas(raw,p.rot||0,2400);cv.setAttribute("aria-label",label(c)+", page "+(v.i+1));st.innerHTML="";st.appendChild(cv);
 }
