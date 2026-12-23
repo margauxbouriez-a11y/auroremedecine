@@ -170,6 +170,9 @@ td.itc input{font-family:var(--f-mono);font-weight:600}
 .redac b{font-weight:600;white-space:nowrap}
 .sess.late{background:var(--todo-soft);border-left-color:var(--todo)}
 .ev{display:block;width:100%;text-align:left;border:0;border-radius:5px;padding:2px 5px;font-size:.72rem;font-weight:600;line-height:1.3;background:var(--mid-soft);color:var(--mid);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ev.pz{background:none;border:1px dashed var(--accent);color:var(--accent);cursor:pointer}
+.pzp{margin-top:16px;padding-top:14px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:10px}.pzp[hidden]{display:none}
+.pzs{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}.pzj{display:flex;flex-direction:column;gap:5px;min-width:0}.pzj>b{font-size:.86rem}.pzj>b::first-letter{text-transform:uppercase}
 .ev.rdv{background:var(--accent-soft);color:var(--accent)}
 .ev.dej,.ev.diner{background:var(--done-soft);color:var(--done)}
 .ev.sport{background:#efe4fa;color:#7b3fb8}
@@ -679,6 +682,7 @@ tr.gh .revb{width:auto;margin:0 0 0 10px;padding:3px 10px;font-size:.8rem;font-f
       <div class="grid" id="dows"></div>
       <div class="grid" id="cal"></div>
       <p class="hint" id="calHint">Glisse un item sur un jour, ou touche-le puis touche le jour. Coche la case pour le marquer fait : il compte comme révisé dans toutes les matières où il apparaît.</p>
+      <div id="pausePanel" class="pzp" hidden></div>
     </section>
 
     <aside class="lists">
@@ -760,6 +764,9 @@ tr.gh .revb{width:auto;margin:0 0 0 10px;padding:3px 10px;font-size:.8rem;font-f
     <label class="planr"><input type="checkbox" id="plRepos"> ni le lendemain d'une garde de 24 h</label>
     <div class="planr"><span>Garder libres les</span><input type="number" id="plMarge" min="0" max="30" style="width:4.5em" aria-label="Jours libres avant l'examen"><span>derniers jours avant l'examen (relecture)</span></div>
     <label class="planf"><span class="label full">Items à planifier</span><select id="plScope" class="full"><option value="all">Tous les items de l'examen (un tour complet)</option><option value="left">Seulement ceux pas encore terminés (moins de 3 révisions)</option></select></label>
+    <div class="planr"><span>Ne pas remettre les cours déjà révisés depuis le</span><input type="date" id="plTour" aria-label="Début de ce tour de révision"></div>
+    <label class="planr"><input type="checkbox" id="plVus"> Laisser de côté les cours jamais faits (<span id="plVusN">0</span>)</label>
+    <p class="hint" style="margin:0">Une fois créé, le planning se met à jour tout seul chaque jour : les cours révisés en sortent, les retards sont répartis sur les jours restants. Un cours que tu as déplacé à la main garde sa date.</p>
     <div class="label">Priorités</div>
     <div class="prio-leg">Clique pour changer la couleur : <b style="color:var(--done)">vert</b> = révisé en premier (le plus loin de l'examen), <b style="color:var(--mid)">orange</b> = vers la fin, <b style="color:var(--todo)">rouge</b> = en dernier (le plus près de l'examen). Sans couleur : entre les verts et les oranges. La couleur d'un cours passe avant celle de sa matière.</div>
     <div class="prio-row" id="plPrioM"></div>
@@ -880,7 +887,7 @@ try{filter=localStorage.getItem("carnet-filtre")||"all"}catch(e){}
 
 const uid=()=>Math.random().toString(36).slice(2,10);
 const iso=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
-const todayIso=iso(new Date());
+let todayIso=iso(new Date()); /* change à minuit si la page reste ouverte (jourSuivant) */
 const fmt=s=>{if(!s)return"—";const[y,m,d]=s.split("-");return d+"/"+m+"/"+y.slice(2)};
 const norm=s=>String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/[’']/g,"'").replace(/\s+/g," ").trim();
 function esc(s){return String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
@@ -964,7 +971,7 @@ function save(){
     finally{saveTimer=null}
   },800);
 }
-function commit(){render();if(!$("picker").hidden)renderDay();save()}
+function commit(){planRetire();render();if(!$("picker").hidden)renderDay();save()}
 
 /* ---------- rendu ---------- */
 function grouped(list){
@@ -1038,7 +1045,7 @@ function render(){
   $("nDone").textContent=new Set(gd.flatMap(g=>g[1].map(x=>x.c.id))).size;
   $("todo").innerHTML=gt.length?gt.map(groupHtml).join(""):`<div class="empty">${cs.length?"Tous les items ont été commencés.":"Importe ton Excel pour remplir cette liste."}</div>`;
   $("done").innerHTML=gd.length?gd.map(groupHtml).join(""):`<div class="empty">Un item arrive ici après sa 3e ${mode==="qcm"?"série de QCM":"révision"}.</div>`;
-  renderCal();renderTable(cs);planLabel();
+  renderPauses();renderCal();renderTable(cs);planLabel();
   $("armed").hidden=!armed;
   if(armed){const c=state.courses.find(c=>c.id===armed);$("armedName").textContent=c?label(c):""}
 }
@@ -1091,6 +1098,7 @@ function renderCal(){
     h+=`<div class="day${d.getMonth()!==view.getMonth()?" out":""}${k===todayIso?" today":""}${armed?" armed":""}" data-date="${k}">
       <div class="dn"><b>${d.getDate()}</b><button class="addday" data-add="${k}" aria-label="Ajouter un item le ${fmt(k)}">+</button></div>
       ${evs.map(v=>`<button class="ev ${v.kind}" data-add="${k}" title="${esc(evLabel(v))}">${esc(evLabel(v))}</button>`).join("")}
+      ${pauseJ[k]?`<button type="button" class="ev pz" data-pzgo="1" title="Voir quoi faire pendant cette pause">Pause · ${pauseJ[k]} cours</button>`:""}
       ${ss.slice(0,4).map(s=>{const c=state.courses.find(c=>c.id===s.courseId);if(!c)return"";
         return `<label class="sess${s.done?" done":k<todayIso?" late":""}${swapSid===s.id?" swapsel":""}" data-sid="${s.id}"${s.done?"":' draggable="true"'} style="--c:${colorOf(c.subjects[0])}" title="${esc(label(c))} (${esc(c.subjects.join(", ")||"sans matière")})">
           <input type="checkbox" data-toggle="${s.id}" ${s.done?"checked":""} aria-label="Marquer ${esc(c.name)} comme fait">
@@ -1171,8 +1179,9 @@ document.addEventListener("click",e=>{
   if(fb){filter=fb.dataset.filter;try{localStorage.setItem("carnet-filtre",filter)}catch(e){}render();return}
   const ch=t.closest(".chip");
   if(ch){armed=armed===ch.dataset.cid?null:ch.dataset.cid;render();return}
+  if(t.dataset.pzgo){$("pausePanel").scrollIntoView({behavior:"smooth",block:"start"});return}
   if(t.dataset.evrm){state.events=state.events.filter(v=>v.id!==t.dataset.evrm);commit();return}
-  if(t.dataset.rm){e.preventDefault();state.sessions=state.sessions.filter(s=>s.id!==t.dataset.rm);commit();return}
+  if(t.dataset.rm){e.preventDefault();const s0=state.sessions.find(s=>s.id===t.dataset.rm),pf=s0&&s0.auto&&!s0.done&&(state.planif||{})[s0.auto];if(pf)pf.off=(pf.off||[]).concat(s0.courseId);state.sessions=state.sessions.filter(s=>s.id!==t.dataset.rm);commit();return}
   if(t.dataset.add){openDay(t.dataset.add);return}
   const day=t.closest(".day");
   if(day&&armed&&!t.closest(".sess")){place(armed,day.dataset.date);armed=null;render();return}
@@ -1206,11 +1215,21 @@ $("next").onclick=()=>{view.setMonth(view.getMonth()+1);renderCal()};
 $("todayBtn").onclick=()=>{view=new Date();view.setDate(1);renderCal()};
 /* ---------- planning automatique : répartit les items jusqu'à la date d'examen ---------- */
 const DOWS7=["Lun","Mar","Mer","Jeu","Ven","Sam","Dim"];
+const pauseHebdo=(k,cfg)=>cfg.dows.includes((new Date(k+"T12:00").getDay()+6)%7),pausePonct=(k,cfg)=>cfg.breaks.some(b=>k>=b.from&&k<=(b.to||b.from));
+const jourPause=(k,cfg)=>pauseHebdo(k,cfg)||pausePonct(k,cfg);
 const addD=(k,n)=>{const d=new Date(k+"T12:00");d.setDate(d.getDate()+n);return iso(d)};
 let plEx="all";
-function plCfg(id){const c=(state.planif||{})[id]||{};return{date:c.date||"",start:c.start||"",dows:Array.isArray(c.dows)?c.dows:[6],breaks:Array.isArray(c.breaks)?c.breaks:[],garde:c.garde!==false,repos:!!c.repos,marge:c.marge!=null?c.marge:2,scope:c.scope||"all"}}
-function plRead(){return{date:$("plDate").value,start:$("plStart").value,dows:[...$("plDows").querySelectorAll("input:checked")].map(i=>+i.value),breaks:plCfg(plEx).breaks,garde:$("plGarde").checked,repos:$("plRepos").checked,marge:Math.max(0,Math.min(30,parseInt($("plMarge").value)||0)),scope:$("plScope").value}}
-function plStore(){if(!state.planif)state.planif={};state.planif[plEx]=plRead()}
+/* « cours jamais faits » laissés de côté : par défaut si le planning en place n'en contient aucun */
+const jamaisFait=c=>!stats(c,"cours").views;
+function plVusAuto(id){const S=state.sessions.filter(s=>s.auto===id&&!s.done);return S.length>0&&!S.some(s=>{const c=state.courses.find(c=>c.id===s.courseId);return c&&jamaisFait(c)})}
+/* déjà révisé pendant ce tour ? Une révision faite un jour de pause est un bonus : elle ne remplace celle du planning que si le cours atteint 3 révisions */
+function vuCeTour(c,cfg,m=mode){
+  const D=state.sessions.filter(s=>s.courseId===c.id&&s.done&&typeOf(s)===m&&s.date>=cfg.tour);
+  return D.length>0&&(D.some(s=>!jourPause(s.date,cfg))||stats(c,m).views>=DONE_AT);
+}
+function plCfg(id){const c=(state.planif||{})[id]||{};return{date:c.date||"",start:c.start||"",dows:Array.isArray(c.dows)?c.dows:[6],breaks:Array.isArray(c.breaks)?c.breaks:[],garde:c.garde!==false,repos:!!c.repos,marge:c.marge!=null?c.marge:2,scope:c.scope||"all",tour:c.tour||c.start||todayIso,vus:c.vus!=null?!!c.vus:plVusAuto(id),maj:c.maj||{},off:Array.isArray(c.off)?c.off:[]}}
+function plRead(){return{date:$("plDate").value,start:$("plStart").value,dows:[...$("plDows").querySelectorAll("input:checked")].map(i=>+i.value),breaks:plCfg(plEx).breaks,garde:$("plGarde").checked,repos:$("plRepos").checked,marge:Math.max(0,Math.min(30,parseInt($("plMarge").value)||0)),scope:$("plScope").value,tour:$("plTour").value||plCfg(plEx).tour,vus:$("plVus").checked}}
+function plStore(){if(!state.planif)state.planif={};state.planif[plEx]=Object.assign({},state.planif[plEx],plRead())}
 const plMine=s=>s.auto&&s.auto===plEx&&!s.done&&typeOf(s)===mode;
 /* priorités du planning auto : v = vert (en premier), o = orange, r = rouge (juste avant l'examen) */
 const PRIO_NEXT={"":"v",v:"o",o:"r",r:""},PRIO_ORD={v:0,"":1,o:2,r:3},PRIO_RANK={"":0,v:1,o:2,r:3};
@@ -1228,46 +1247,49 @@ function plPrioRender(){
   L.sort((a,b)=>(p.c[b.id]?1:0)-(p.c[a.id]?1:0)||firstNum(a.item)-firstNum(b.item)||a.name.localeCompare(b.name,"fr"));
   $("plPrioC").innerHTML=L.slice(0,80).map(c=>`<button type="button" class="prio-b ${p.c[c.id]||""}" data-prc="${esc(c.id)}">${esc(label(c))}</button>`).join("")+(L.length>80?`<span class="prio-leg">… ${L.length-80} autres : précise ta recherche.</span>`:"")||'<span class="prio-leg">Aucun cours trouvé.</span>';
 }
-function plCompute(cfg){
+function plCompute(cfg,auto){
   const start=cfg.start&&cfg.start>todayIso?cfg.start:todayIso;
   if(!cfg.date)return{err:"Indique la date de l'examen."};
   const last=addD(cfg.date,-1-cfg.marge);
   if(last<start)return{err:"Il ne reste aucun jour de révision avant l'examen avec ces réglages."};
   const gardes=new Set(),repos=new Set();
   for(const v of state.events)if(v.kind==="garde"){gardes.add(v.date);if((v.dur||24)>=24)repos.add(addD(v.date,1))}
-  const inBreak=k=>cfg.breaks.some(b=>k>=b.from&&k<=(b.to||b.from));
   const days=[];let rest=0;
   for(let k=start;k<=last;k=addD(k,1)){
-    const dw=(new Date(k+"T12:00").getDay()+6)%7;
-    if(cfg.dows.includes(dw)||inBreak(k)||(cfg.garde&&gardes.has(k))||(cfg.repos&&repos.has(k))){rest++;continue}
+    if(jourPause(k,cfg)||(cfg.garde&&gardes.has(k))||(cfg.repos&&repos.has(k))){rest++;continue}
     days.push(k);
   }
   if(!days.length)return{err:"Tous les jours avant l'examen sont des jours de pause."};
-  const keep=state.sessions.filter(s=>!plMine(s));
+  const keep=state.sessions.filter(s=>!plMine(s)||(auto&&s.fixe&&s.date>=todayIso));
   const planned=new Set(keep.filter(s=>!s.done&&typeOf(s)===mode&&s.date>=start&&s.date<cfg.date).map(s=>s.courseId));
   const e=examOf(plEx);
   const rank=c=>{if(!e)return subjects().indexOf(c.subjects[0]);const r=c.subjects.map(m=>e.subjects.indexOf(norm(m))).filter(i=>i>=0);return r.length?Math.min(...r):99};
   let items=state.courses.filter(c=>inExam(c,plEx));const tot=items.length;
   if(cfg.scope==="left")items=items.filter(c=>stats(c).st!=="done");
+  const n0=items.length;if(cfg.vus)items=items.filter(c=>!jamaisFait(c));const jamais=n0-items.length;
+  const n1=items.length;items=items.filter(c=>!vuCeTour(c,cfg));const vus=n1-items.length;
+  if(auto)items=items.filter(c=>!cfg.off.includes(c.id));
   const already=items.filter(c=>planned.has(c.id)).length;
   items=items.filter(c=>!planned.has(c.id)).sort((a,b)=>PRIO_ORD[prioOf(a)]-PRIO_ORD[prioOf(b)]||rank(a)-rank(b)||String(a.subjects[0]||"").localeCompare(String(b.subjects[0]||""),"fr")||firstNum(a.item)-firstNum(b.item)||a.name.localeCompare(b.name,"fr"));
   /* on tient compte de ce qui est déjà prévu chaque jour pour équilibrer la charge */
-  const load=days.map(k=>keep.filter(s=>s.date===k&&!s.done&&typeOf(s)===mode).length);
+  const load=days.map(k=>keep.filter(s=>s.date===k&&(!s.done||k===todayIso)&&typeOf(s)===mode).length);
   let R=items.length,ex=load.reduce((a,b)=>a+b,0),i0=0;const out=[];
   days.forEach((k,i)=>{const q=Math.min(R,Math.max(0,Math.ceil((R+ex)/(days.length-i))-load[i]));ex-=load[i];out.push([k,items.slice(i0,i0+q)]);i0+=q;R-=q});
   const per=out.map(d=>d[1].length+load[days.indexOf(d[0])]);
   const nPrio={v:0,o:0,r:0};for(const c of items){const x=prioOf(c);if(x)nPrio[x]++}
-  return{nPrio,start,days:out,rest,tot,already,n:items.length,max:Math.max(...per),avg:items.length/days.length,old:state.sessions.filter(plMine).length};
+  return{nPrio,jamais,vus,start,days:out,rest,tot,already,n:items.length,max:Math.max(...per),avg:items.length/days.length,old:state.sessions.filter(plMine).length};
 }
 function plPreview(){
   const r=plCompute(plRead()),P=$("plPrev");$("plGo").disabled=!!r.err||!r.n;
   if(r.err){P.innerHTML=`<div class="warn">${esc(r.err)}</div>`;return}
-  if(!r.n){P.innerHTML=`<div>Rien à planifier : ${r.already?r.already+" items sont déjà prévus avant l'examen.":"aucun item restant pour cet examen."}</div>`;return}
+  if(!r.n){P.innerHTML=`<div>Rien à planifier : ${r.already?r.already+" items sont déjà prévus avant l'examen.":"aucun item restant pour cet examen."}${r.vus?" "+r.vus+" déjà révisés pendant ce tour.":""}</div>`;return}
   const nd=r.days.length,av=r.avg<1?"1 item tous les "+Math.round(1/r.avg)+" jours":"environ "+(Math.round(r.avg*10)/10).toString().replace(".",",")+" items par jour";
   const fd=k=>new Date(k+"T12:00").toLocaleDateString("fr-FR",{weekday:"short",day:"2-digit",month:"2-digit"});
   P.innerHTML=`<div><b>${r.n} items</b> sur <b>${nd} jours de révision</b> (${r.rest} jours de pause) : ${av}${r.max>Math.ceil(r.avg)?", jusqu'à "+r.max+" les jours déjà chargés":""}.</div>`
     +(r.nPrio.v||r.nPrio.o||r.nPrio.r?`<div>Priorités : ${[r.nPrio.v?`<b style="color:var(--done)">${r.nPrio.v} vert${r.nPrio.v>1?"s":""}</b> en premier`:"",r.nPrio.o?`<b style="color:var(--mid)">${r.nPrio.o} orange${r.nPrio.o>1?"s":""}</b> vers la fin`:"",r.nPrio.r?`<b style="color:var(--todo)">${r.nPrio.r} rouge${r.nPrio.r>1?"s":""}</b> juste avant l'examen`:""].filter(Boolean).join(", ")}.</div>`:"")
     +(r.already?`<div class="saved">${r.already>1?r.already+" items déjà prévus dans ton calendrier sont gardés tels quels":"1 item déjà prévu dans ton calendrier est gardé tel quel"}.</div>`:"")
+    +(r.vus?`<div class="saved">${r.vus} cours déjà révisé${r.vus>1?"s":""} depuis le ${fmt(plRead().tour)} : pas remis dans le planning.</div>`:"")
+    +(r.jamais?`<div class="saved">${r.jamais} cours jamais fait${r.jamais>1?"s":""} laissé${r.jamais>1?"s":""} de côté.</div>`:"")
     +(r.old?`<div class="saved">L'ancien planning auto (${r.old} révisions non faites, retards compris) sera remplacé.</div>`:"")
     +(r.avg>15?`<div class="warn">C'est beaucoup par jour : avance la date de début, enlève des pauses ou choisis « seulement ceux pas encore terminés ».</div>`:"")
     +`<ol>${r.days.filter(d=>d[1].length).slice(0,10).map(([k,cs])=>{const ms=[...new Set(cs.map(c=>c.subjects[0]||"sans matière"))];return `<li><b>${fd(k)}</b><span>${cs.length} item${cs.length>1?"s":""} · ${esc(ms.join(", "))}</span></li>`}).join("")}${r.days.filter(d=>d[1].length).length>10?`<li><b>…</b><span>jusqu'au ${fmt(r.days.filter(d=>d[1].length).slice(-1)[0][0])}</span></li>`:""}</ol>`;
@@ -1276,7 +1298,7 @@ function plFill(){
   const c=plCfg(plEx);
   $("plDate").value=c.date;$("plStart").value=c.start&&c.start>todayIso?c.start:todayIso;$("plStart").min=todayIso;
   $("plDows").innerHTML=DOWS7.map((d,i)=>`<label class="${c.dows.includes(i)?"on":""}"><input type="checkbox" value="${i}"${c.dows.includes(i)?" checked":""}>${d}</label>`).join("");
-  $("plGarde").checked=c.garde;$("plRepos").checked=c.repos;$("plMarge").value=c.marge;$("plScope").value=c.scope;
+  $("plGarde").checked=c.garde;$("plRepos").checked=c.repos;$("plMarge").value=c.marge;$("plScope").value=c.scope;$("plTour").value=c.tour;$("plTour").max=todayIso;$("plVus").checked=c.vus;$("plVusN").textContent=state.courses.filter(x=>inExam(x,plEx)&&jamaisFait(x)).length;
   $("plPrioQ").value="";plBreaks();plPrioRender();plPreview();
 }
 function plBreaks(){const b=plCfg(plEx).breaks;$("plBreaks").innerHTML=b.map((x,i)=>`<span class="pchip">${x.to&&x.to!==x.from?"du "+fmt(x.from)+" au "+fmt(x.to):fmt(x.from)}<button type="button" data-plrm="${i}" aria-label="Retirer cette pause">×</button></span>`).join("")}
@@ -1307,7 +1329,7 @@ $("plBreaks").addEventListener("click",e=>{const i=e.target.dataset.plrm;if(i==n
 $("plGo").onclick=()=>{
   plStore();const r=plCompute(state.planif[plEx]);if(r.err||!r.n)return;
   try{localStorage.setItem("carnet-plan-exam",plEx)}catch(e){}
-  state.sessions=state.sessions.filter(s=>!plMine(s));
+  state.sessions=state.sessions.filter(s=>!plMine(s));state.planif[plEx].off=[];state.planif[plEx].maj={[mode]:todayIso};
   for(const[k,cs]of r.days)for(const c of cs)state.sessions.push({id:uid(),courseId:c.id,date:k,done:false,type:mode,auto:plEx});
   $("planDlg").hidden=true;view=new Date(r.start+"T12:00");view.setDate(1);commit();
   toast(r.n+" items répartis jusqu'au "+fmt(r.days.filter(d=>d[1].length).slice(-1)[0][0]));
@@ -1319,6 +1341,78 @@ $("plClear").onclick=e=>{
   delete t.dataset.confirm;t.textContent="Effacer le planning auto";
   state.sessions=state.sessions.filter(s=>!plMine(s));plStore();commit();plPreview();toast(n+" révisions du planning auto retirées");
 };
+
+/* ---------- mise à jour du planning auto au fil des jours ---------- */
+const plansActifs=()=>Object.keys(state.planif||{}).filter(id=>id!=="__prio"&&(id==="all"||examOf(id))&&(state.planif[id]||{}).date>todayIso);
+/* un cours révisé sort aussitôt de la suite du planning */
+function planRetire(){
+  let n=0;
+  for(const id of plansActifs()){const cfg=plCfg(id),memo={};
+    state.sessions=state.sessions.filter(s=>{if(s.auto!==id||s.done)return true;
+      const m=typeOf(s),k=s.courseId+m;if(!(k in memo)){const c=state.courses.find(c=>c.id===s.courseId);memo[k]=!!c&&vuCeTour(c,cfg,m)}
+      if(memo[k])n++;return !memo[k]})}
+  return n;
+}
+/* une fois par jour : retards et cours restants répartis sur les jours de révision qui restent */
+function planJour(){
+  if(!$("planDlg").hidden||swapSid)return;
+  const ex0=plEx,m0=mode;let ch=false;
+  try{for(const id of plansActifs())for(const m of ["cours","qcm"]){
+    plEx=id;mode=m;const cfg=plCfg(id);
+    if(cfg.maj[m]===todayIso||!state.sessions.some(plMine))continue;
+    Object.assign(state.planif[id],{tour:cfg.tour,vus:cfg.vus,maj:{...cfg.maj,[m]:todayIso}});ch=true;
+    const r=plCompute(cfg,true);if(r.err)continue;
+    state.sessions=state.sessions.filter(s=>!plMine(s)||(s.fixe&&s.date>=todayIso));
+    for(const[k,cs]of r.days)for(const c of cs)state.sessions.push({id:uid(),courseId:c.id,date:k,done:false,type:m,auto:id});
+  }}finally{plEx=ex0;mode=m0}
+  if(ch)commit();
+}
+function jourSuivant(){const k=iso(new Date());if(k===todayIso)return;todayIso=k;render();if(!CLE)planJour()}
+/* ---------- que faire pendant les pauses : amener chaque cours déjà commencé à 3 révisions avant l'examen ---------- */
+function pauseCompute(id){
+  const cfg=plCfg(id),last=addD(cfg.date,-1-cfg.marge),jours=[],gardes=new Set();
+  for(const v of state.events)if(v.kind==="garde"){if(cfg.garde)gardes.add(v.date);if(cfg.repos&&(v.dur||24)>=24)gardes.add(addD(v.date,1))}
+  for(let k=todayIso;k<=last;k=addD(k,1))if(jourPause(k,cfg)&&!gardes.has(k))jours.push(k);
+  const tous=state.courses.filter(c=>inExam(c,id)),jamais=tous.filter(jamaisFait);
+  let reste=[],manque=0;
+  for(const c of tous){const v=stats(c,"cours").views;if(!v)continue;
+    const dates=state.sessions.filter(s=>s.courseId===c.id&&typeOf(s)==="cours"&&(s.done||(s.date>=todayIso&&s.date<cfg.date))).map(s=>s.date);
+    const need=Math.max(0,DONE_AT-v-state.sessions.filter(s=>s.courseId===c.id&&!s.done&&typeOf(s)==="cours"&&s.date>=todayIso&&s.date<cfg.date).length);
+    if(need)reste.push({c,v,need,dates})}
+  const tousN=reste.reduce((a,x)=>a+x.need,0);
+  const faits=jours[0]===todayIso?state.sessions.filter(s=>s.done&&s.pause&&s.date===todayIso):[];
+  let R=tousN,plan=[];
+  const loin=(x,k)=>Math.min(99,...x.dates.map(d=>Math.abs(Math.round((new Date(d+"T12:00")-new Date(k+"T12:00"))/864e5))));
+  jours.forEach((k,i)=>{
+    const f=i===0?faits.length:0,q=Math.max(0,Math.ceil((R+f)/(jours.length-i))-f),L=[];
+    /* d'abord les cours les moins vus, en évitant deux révisions du même cours à moins de 2 jours d'écart */
+    const cand=reste.filter(x=>x.need>0&&!x.dates.includes(k)).sort((a,b)=>(loin(a,k)<2)-(loin(b,k)<2)||b.need-a.need||a.v-b.v||firstNum(a.c.item)-firstNum(b.c.item));
+    for(const x of cand.slice(0,q)){x.need--;x.dates.push(k);L.push(x.c);R--}
+    plan.push([k,L]);
+  });
+  manque=R;
+  return{cfg,jours,plan,faits,jamais,tousN,manque,vus:tous.length-jamais.length};
+}
+const pausePlans=()=>mode!=="cours"?[]:plansActifs().filter(id=>exam==="all"||id===exam||id==="all");
+let pauseJ={};
+function renderPauses(){
+  const P=$("pausePanel");pauseJ={};const L=pausePlans().map(id=>[id,pauseCompute(id)]);
+  for(const[,r]of L)for(const[k,cs]of r.plan)if(cs.length)pauseJ[k]=(pauseJ[k]||0)+cs.length;
+  P.hidden=!L.length;if(!L.length)return;
+  const fd=k=>k===todayIso?"Aujourd'hui":new Date(k+"T12:00").toLocaleDateString("fr-FR",{weekday:"long",day:"numeric",month:"long"});
+  P.innerHTML=L.map(([id,r])=>{const e=examOf(id),nom=(e?e.name+" · ":"")+"examen le "+fmt(r.cfg.date);
+    const ligne=(c,s)=>`<label class="ditem${s?" done":""}" style="--c:${colorOf(c.subjects[0])}"><input type="checkbox" ${s?`data-pzrm="${s.id}" checked`:`data-pz="${c.id}"`} aria-label="Fait pendant ma pause"><span class="it">${esc(c.item||"—")}</span><span class="nm2">${esc(c.name)}</span><span class="count ${stats(c).st}" title="Nombre de fois vu">×${stats(c).views}</span></label>`;
+    const jours=r.plan.map(([k,cs])=>{const F=k===todayIso?r.faits:[];if(!cs.length&&!F.length)return"";
+      return `<div class="pzj"><b>${fd(k)}</b>${F.map(s=>{const c=state.courses.find(c=>c.id===s.courseId);return c?ligne(c,s):""}).join("")}${cs.map(c=>ligne(c)).join("")}</div>`}).join("");
+    const txt=!r.tousN?`Rien à faire pendant tes pauses : en suivant le planning, tes <b>${r.vus} cours</b> déjà commencés auront 3 révisions avant l'examen.`
+      :!r.jours.length?`Il manque <b>${r.tousN} révision${r.tousN>1?"s":""}</b> pour que tous tes cours commencés en aient 3, mais il ne reste aucun jour de pause avant l'examen.`
+      :`En plus du planning, <b>${r.tousN-r.manque} révision${r.tousN-r.manque>1?"s":""}</b> à faire pendant tes ${r.jours.length} jours de pause pour que tes <b>${r.vus} cours</b> déjà commencés aient chacun 3 révisions le jour de l'examen. Coche quand c'est fait : la suite se recalcule.`;
+    return `<div class="lhead"><h2>Pendant tes pauses</h2><span class="label">${esc(nom)}</span></div><p class="hint" style="margin:0">${txt}</p>${r.manque&&r.jours.length?`<p class="hint late-t" style="margin:0">${r.manque} révisions ne tiennent pas dans tes pauses.</p>`:""}<div class="pzs">${jours}</div>${r.jamais.length?`<details class="prio-c"><summary>${r.jamais.length} cours jamais faits, laissés de côté</summary><div class="hint">${r.jamais.map(c=>esc(label(c))).join("<br>")}</div></details>`:""}`}).join("");
+}
+$("pausePanel").addEventListener("change",e=>{const t=e.target;
+  if(t.dataset.pz){state.sessions.push({id:uid(),courseId:t.dataset.pz,date:todayIso,done:true,type:"cours",pause:1});commit();const c=state.courses.find(c=>c.id===t.dataset.pz);toast(`${label(c)} : vu ${stats(c).views} fois`)}
+  else if(t.dataset.pzrm){state.sessions=state.sessions.filter(s=>s.id!==t.dataset.pzrm);commit()}
+});
 
 $("pickClose").onclick=()=>$("picker").hidden=true;
 function closeScore(){$("scoreDlg").hidden=true;
@@ -1383,7 +1477,7 @@ $("addSel").onclick=()=>{const ids=[...document.querySelectorAll(".addck:checked
   for(const id of ids)state.sessions.push({id:uid(),courseId:id,date:dayDate,done:false,type:mode});
   commit();toast(`${ids.length} item${ids.length>1?"s":""} ajouté${ids.length>1?"s":""} au ${fmt(dayDate)}`)};
 $("reportBtn").onclick=()=>{const to=$("reportDate").value;if(!to)return;
-  const ss=state.sessions.filter(s=>s.date===dayDate&&typeOf(s)===mode&&!s.done);ss.forEach(s=>s.date=to);
+  const ss=state.sessions.filter(s=>s.date===dayDate&&typeOf(s)===mode&&!s.done);ss.forEach(s=>{s.date=to;if(s.auto)s.fixe=1});
   commit();toast(`${ss.length} item${ss.length>1?"s":""} reporté${ss.length>1?"s":""} au ${fmt(to)}`)};
 /* ---------- échanger deux cours du planning (même jour ou jours différents), ou en déplacer un ----------
    L'ordre d'une journée est l'ordre de state.sessions : échanger = permuter les dates et les places dans la liste. Les séances faites ne bougent pas. */
@@ -1401,7 +1495,7 @@ function swapDouble(s,date,sauf){return state.sessions.some(x=>x!==s&&x!==sauf&&
 function toastUndo(msg,undo){toast(msg);const t=$("toast"),b=document.createElement("button");b.type="button";b.className="undo";b.textContent="Annuler";b.onclick=()=>{t.hidden=true;undo()};t.append(b);clearTimeout(t._t);t._t=setTimeout(()=>t.hidden=true,7000)}
 function swapApply(ia,ib){
   const S=state.sessions,i=S.findIndex(s=>s.id===ia),j=S.findIndex(s=>s.id===ib);if(i<0||j<0)return false;
-  const a=S[i],b=S[j];[a.date,b.date]=[b.date,a.date];S[i]=b;S[j]=a;return true;
+  const a=S[i],b=S[j];[a.date,b.date]=[b.date,a.date];if(a.auto)a.fixe=1;if(b.auto)b.fixe=1;S[i]=b;S[j]=a;return true;
 }
 function swapSess(ia,ib){
   const a=state.sessions.find(s=>s.id===ia),b=state.sessions.find(s=>s.id===ib);if(!a||!b||a===b)return;
@@ -1413,7 +1507,7 @@ function swapSess(ia,ib){
 function moveSess(id,date){
   const i=state.sessions.findIndex(s=>s.id===id),s=state.sessions[i];if(!s||s.done||s.date===date)return;
   if(swapDouble(s,date)){toast("Ce cours est déjà prévu ce jour-là.");return}
-  const old=s.date;state.sessions.splice(i,1);s.date=date;state.sessions.push(s);swapSid=null;commit();
+  const old=s.date;state.sessions.splice(i,1);s.date=date;if(s.auto)s.fixe=1;state.sessions.push(s);swapSid=null;commit();
   toastUndo(`${swapName(s)} déplacé au ${fmt(date)}`,()=>{const j=state.sessions.findIndex(x=>x.id===id);if(j<0)return;const[x]=state.sessions.splice(j,1);x.date=old;state.sessions.splice(i,0,x);commit()});
 }
 $("swapStop").onclick=()=>swapSet(null);
@@ -3391,6 +3485,7 @@ async function sync(first){
     if(r.ok&&r.docs)appliquer(r.docs);
     if(!$("fDock").hidden)renderFD();
     ref=REF;if(!saveTimer)$("saved").textContent=" · synchronisé";
+    if(r.ok&&!saveTimer)planJour();
   }catch(e){$("saved").textContent=" · hors ligne, enregistré sur cet appareil"}
   finally{syncing=false}
 }
@@ -3406,8 +3501,9 @@ if(FAPP&&CLE)fdOpen();
 if(FAPP)$("cleForm").addEventListener("submit",()=>setTimeout(()=>{if(CLE)fdOpen()},0));
 if(!CLE){$("cleBox").hidden=false;$("saved").textContent=" · enregistré sur cet appareil"}
 else{ref=REF;sync(true)}
-setInterval(()=>{if(!document.hidden)sync(false)},60000);
-document.addEventListener("visibilitychange",()=>{if(!document.hidden)sync(false)});
+if(!CLE)planJour();
+setInterval(()=>{if(!document.hidden){jourSuivant();sync(false)}},60000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden){jourSuivant();sync(false)}});
 })();
 </script>
 
