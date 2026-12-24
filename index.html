@@ -1854,7 +1854,7 @@ function renderFiches(){
   const fq=$("fcQ").value.trim(),LF=fq?L.filter(f=>fdMatch(ficheTitle(f)+" "+(f.notion||"")+" "+ficheTxt(f),fq)):L;
   $("fcN").textContent=L.length?(fq?LF.length+" / ":"")+L.length+" fiche"+(L.length>1?"s":""):"";
   $("fcList").innerHTML=fq&&L.length&&!LF.length?'<div class="empty">Aucune fiche ne correspond.</div>':L.length?LF.map(f=>`<button type="button" class="fc-item${FC.cur===f.id?" on":""}" data-fiche="${esc(f.id)}"><span class="nm2">${esc(ficheTitle(f))}</span><span class="num">${new Date(f.d).toLocaleDateString("fr-FR",{day:"numeric",month:"short"})}</span></button>`).join(""):'<div class="empty">Tes fiches apparaîtront ici.</div>';
-  $("fcItems").innerHTML=state.courses.map(c=>`<option value="${esc(label(c))}"></option>`).join("");
+  $("fcItems").innerHTML=parItem(state.courses).map(c=>`<option value="${esc(label(c))}"></option>`).join("");
   const f=ficheCur();
   $("fcPrint").disabled=$("fcDel").disabled=!f||FC.busy;$("fcMore").hidden=!f;
   if(FC.busy)return;
@@ -2190,7 +2190,7 @@ function renderFlash(){
   if(!flCur())FLS.cur=L.length?L[0].id:null;
   $("flN").textContent=L.length?L.length+" paquet"+(L.length>1?"s":""):"";
   $("flList").innerHTML=L.length?L.map(s=>`<button type="button" class="fc-item${FLS.cur===s.id?" on":""}" data-flash="${esc(s.id)}"><span class="nm2">${s.kind==="qcm"?"QCM · ":""}${esc(flSetName(s))}</span><span class="num">${s.kind==="qcm"?s.qs.length+" QCM"+(s.runs&&s.runs.length?" · "+s.runs[s.runs.length-1].score+" %":""):s.cards.filter(c=>!c.off).length+" cartes"+(s.sent?" · Anki ✓":"")}</span></button>`).join(""):'<div class="empty">Tes paquets de cartes et de QCM apparaîtront ici.</div>';
-  $("flItems").innerHTML=state.courses.filter(c=>c.item).map(c=>`<option value="${esc(String(c.item).match(/\d+/)[0])}">${esc(label(c))}</option>`).join("");
+  $("flItems").innerHTML=parItem(state.courses.filter(c=>c.item)).map(c=>`<option value="${esc(String(c.item).match(/\d+/)[0])}">${esc(label(c))}</option>`).join("");
   $("flCols").innerHTML=subjects().map(m=>`<option value="${esc(m)}"></option>`).join("");
   const s=flCur();
   $("flAnki").hidden=!s||FLS.busy;$("flDel").hidden=!s||FLS.busy;
@@ -3065,11 +3065,13 @@ function fpCourse(v){
   v=String(v||"").trim();if(!v)return null;
   return state.courses.find(c=>label(c)===v||c.name===v)||((v.match(/^\D*(\d+)/)||[])[1]&&flCourse(v.match(/^\D*(\d+)/)[1]))||null;
 }
+/* cours par numéro d'item croissant */
+function parItem(L){const n=c=>parseInt(c.item)||9999;return [...L].sort((a,b)=>n(a)-n(b)||String(a.name||"").localeCompare(String(b.name||""),"fr"))}
 function renderFP(){
   if(!state.photos||typeof state.photos!=="object")state.photos={};
-  const A=state.courses.filter(c=>fpOf(c).length),fq=$("fcQ").value.trim(),L=fq?A.filter(c=>fdMatch(label(c)+" "+(c.name||""),fq)):A;
+  const A=parItem(state.courses.filter(c=>fpOf(c).length)),fq=$("fcQ").value.trim(),L=fq?A.filter(c=>fdMatch(label(c)+" "+(c.name||""),fq)):A;
   $("fpN").textContent=A.length?(fq?L.length+" / ":"")+A.length+" cours":"";
-  $("fpItems").innerHTML=state.courses.map(c=>`<option value="${esc(label(c))}"></option>`).join("");
+  $("fpItems").innerHTML=parItem(state.courses).map(c=>`<option value="${esc(label(c))}"></option>`).join("");
   $("fpList").innerHTML=L.length?L.map(c=>{const P=fpOf(c);return `<div class="fp-item"><div class="fp-head"><b>${esc(label(c))}</b><span class="num">${P.length} page${P.length>1?"s":""}</span></div>
     <div class="fl-photos">${P.map((p,i)=>`<div class="fl-ph"><img data-fpthumb="${esc(p.id)}" data-fpr="${p.rot||0}" alt="Page ${i+1}"><div class="bar"><span>Page ${i+1}</span><span><button type="button" data-fprot="${esc(c.id)}|${i}" aria-label="Tourner la page ${i+1}" title="Tourner">⟳</button><button type="button" data-fprm="${esc(c.id)}|${i}" aria-label="Retirer la page ${i+1}" title="Retirer">×</button></span></div></div>`).join("")}</div>
     <div class="qz-actions"><button class="btn primary" type="button" data-fpgo="${esc(c.id)}">Faire les flashcards</button><button class="btn" type="button" data-fpclaude="${esc(c.id)}">Demander à Claude</button><label class="btn">Ajouter des pages<input type="file" accept="image/*" multiple data-fpadd="${esc(c.id)}" hidden></label></div></div>`}).join(""):fq&&A.length?'<div class="empty">Aucune photo de fiche ne correspond.</div>':'<div class="empty">Aucune photo pour l\'instant : choisis un cours, puis ajoute les photos de ta fiche.</div>';
