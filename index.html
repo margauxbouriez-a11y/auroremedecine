@@ -3010,10 +3010,13 @@ async function flDlApkg(s,deck){
 /* ---------- Photos de mes fiches manuscrites, rangées par cours (onglet Fiches) ----------
    state.photos[idDuCours] = [{id (Google Drive du carnet), rot, nom, d}] ; « Faire les flashcards » envoie ces pages au générateur photo. */
 FLP.raw=FLP.raw||{};FLP.thumb={};
-/* photos demandées 2 par 2 (toutes d'un coup, elles saturent la mémoire de n8n, qui coupe alors le carnet), avec un nouvel essai,
+/* photos demandées une par une, et seulement quand leur vignette est à l'écran (toutes d'un coup, elles saturent la mémoire de n8n, qui coupe alors le carnet), avec un nouvel essai,
    puis gardées sur l'appareil : elles ne sont téléchargées qu'une fois */
-const FQ={n:0,file:[]};
-function fqSuite(){while(FQ.n<2&&FQ.file.length){const j=FQ.file.shift();FQ.n++;j.f().then(j.ok,j.ko).finally(()=>{FQ.n--;fqSuite()})}}
+const FQ={n:0,file:[],rate:0,pause:0};
+function fqSuite(){while(FQ.n<1&&FQ.file.length){
+  if(Date.now()<FQ.pause){FQ.file.splice(0).forEach(j=>j.ko(new Error("pause")));return}
+  const j=FQ.file.shift();FQ.n++;
+  j.f().then(v=>{FQ.rate=0;j.ok(v)},e=>{if(++FQ.rate>=3){FQ.rate=0;FQ.pause=Date.now()+60000}j.ko(e)}).finally(()=>{setTimeout(()=>{FQ.n--;fqSuite()},250)})}}
 function fqAjoute(id,f,urgent){return new Promise((ok,ko)=>{FQ.file[urgent?"unshift":"push"]({id,f,ok,ko});fqSuite()})}
 function fqDevant(id){const i=FQ.file.findIndex(j=>j.id===id);if(i>0)FQ.file.unshift(FQ.file.splice(i,1)[0])}
 const fqCle=id=>"https://carnet.local/photo/"+encodeURIComponent(id);
@@ -3041,6 +3044,22 @@ async function flRawImg(id,urgent){
   })().catch(()=>{delete FLP.wait[id];return null});
   return FLP.wait[id];
 }
+/* vignette : gardée sur l'appareil, la grande photo est ensuite libérée de la mémoire */
+async function fqVignette(im,id,rot){
+  const k=id+"@"+rot;
+  if(!FLP.thumb[k]){
+    const v=await fqLocal("vignette:"+k);
+    if(v)FLP.thumb[k]=URL.createObjectURL(v);
+    else{
+      const raw=await flRawImg(id);if(!raw){im.alt="Photo indisponible";return}
+      const cv=flRotCanvas(raw,rot,240);FLP.thumb[k]=cv.toDataURL("image/jpeg",.7);
+      if(!/^local-/.test(id)){cv.toBlob(b=>{if(b)fqGarde("vignette:"+k,b)},"image/jpeg",.7);if(await fqLocal(id)){delete FLP.raw[id];delete FLP.wait[id]}}
+    }
+  }
+  im.src=FLP.thumb[k];
+}
+const FQV=new WeakMap(),FQO="IntersectionObserver" in window?new IntersectionObserver(L=>L.forEach(e=>{if(!e.isIntersecting)return;FQO.unobserve(e.target);const f=FQV.get(e.target);if(f)f()}),{rootMargin:"200px"}):null;
+function fqVu(im,id,rot){const f=()=>fqVignette(im,id,rot);if(!FQO||FLP.thumb[id+"@"+rot])return f();FQV.set(im,f);FQO.observe(im)}
 function fpOf(c){if(!state.photos||typeof state.photos!=="object")state.photos={};return state.photos[c.id]||[]}
 function fpCourse(v){
   v=String(v||"").trim();if(!v)return null;
@@ -3054,11 +3073,7 @@ function renderFP(){
   $("fpList").innerHTML=L.length?L.map(c=>{const P=fpOf(c);return `<div class="fp-item"><div class="fp-head"><b>${esc(label(c))}</b><span class="num">${P.length} page${P.length>1?"s":""}</span></div>
     <div class="fl-photos">${P.map((p,i)=>`<div class="fl-ph"><img data-fpthumb="${esc(p.id)}" data-fpr="${p.rot||0}" alt="Page ${i+1}"><div class="bar"><span>Page ${i+1}</span><span><button type="button" data-fprot="${esc(c.id)}|${i}" aria-label="Tourner la page ${i+1}" title="Tourner">⟳</button><button type="button" data-fprm="${esc(c.id)}|${i}" aria-label="Retirer la page ${i+1}" title="Retirer">×</button></span></div></div>`).join("")}</div>
     <div class="qz-actions"><button class="btn primary" type="button" data-fpgo="${esc(c.id)}">Faire les flashcards</button><button class="btn" type="button" data-fpclaude="${esc(c.id)}">Demander à Claude</button><label class="btn">Ajouter des pages<input type="file" accept="image/*" multiple data-fpadd="${esc(c.id)}" hidden></label></div></div>`}).join(""):fq&&A.length?'<div class="empty">Aucune photo de fiche ne correspond.</div>':'<div class="empty">Aucune photo pour l\'instant : choisis un cours, puis ajoute les photos de ta fiche.</div>';
-  setTimeout(()=>$("fpList").querySelectorAll("img[data-fpthumb]:not([src])").forEach(async im=>{
-    const id=im.dataset.fpthumb,rot=+im.dataset.fpr||0,k=id+"@"+rot;
-    if(!FLP.thumb[k]){const raw=await flRawImg(id);if(!raw){im.alt="Photo indisponible";return}FLP.thumb[k]=flRotCanvas(raw,rot,240).toDataURL("image/jpeg",.7)}
-    im.src=FLP.thumb[k];
-  }),0);
+  setTimeout(()=>$("fpList").querySelectorAll("img[data-fpthumb]:not([src])").forEach(im=>fqVu(im,im.dataset.fpthumb,+im.dataset.fpr||0)),0);
 }
 async function fpAdd(c,files){
   const fs=[...files].filter(f=>/^image\//.test(f.type)||/\.(jpe?g|png|webp|heic|heif)$/i.test(f.name));if(!fs.length)return;
@@ -3416,11 +3431,7 @@ function renderFD(){
   if(G.length)h+=`<div class="fd-sec"><h3>Fiches rédigées par Claude</h3>${G.map(f=>`<button type="button" class="fd-gen" data-fdg="${esc(f.id)}"><span>${esc(ficheTitle(f))}</span><span class="num">${new Date(f.d).toLocaleDateString("fr-FR",{day:"numeric",month:"short"})}</span></button>`).join("")}</div>`;
   if(!h)h=`<div class="fd-sec"><div class="empty">${q?"Aucune fiche pour « "+esc(q)+" ».":"Tes fiches apparaîtront ici : ajoute les photos de tes fiches dans l'onglet Fiches."}</div></div>`;
   $("fdList").innerHTML=h;
-  $("fdList").querySelectorAll("img[data-fdthumb]").forEach(async im=>{
-    const id=im.dataset.fdthumb,rot=+im.dataset.fdr||0,k=id+"@"+rot;
-    if(!FLP.thumb[k]){const raw=await flRawImg(id);if(!raw){im.alt="Photo indisponible";return}FLP.thumb[k]=flRotCanvas(raw,rot,240).toDataURL("image/jpeg",.7)}
-    im.src=FLP.thumb[k];
-  });
+  $("fdList").querySelectorAll("img[data-fdthumb]").forEach(im=>fqVu(im,im.dataset.fdthumb,+im.dataset.fdr||0));
 }
 function fdOpen(){if(!CLE){toast("Ouvre d'abord ton carnet avec ta clé.");return}$("fDock").hidden=false;renderFD();setTimeout(()=>$("fdQ").focus(),30)}
 function fdClose(){$("fDock").hidden=true}
