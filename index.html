@@ -3536,7 +3536,21 @@ if(!CLE){$("cleBox").hidden=false;$("saved").textContent=" · enregistré sur ce
 else{ref=REF;sync(true)}
 if(!CLE)planJour();
 setInterval(()=>{if(!document.hidden){jourSuivant();sync(false)}},60000);
-document.addEventListener("visibilitychange",()=>{if(!document.hidden){jourSuivant();sync(false)}});
+document.addEventListener("visibilitychange",()=>{if(!document.hidden){jourSuivant();sync(false);nouvelleVersion()}});
+/* l'appli « Mes fiches » (et le carnet) restent souvent ouverts des jours : la page se recharge seule quand une nouvelle version est en ligne,
+   sauf pendant une saisie, un enregistrement ou une génération */
+const nvOuverture=Date.parse(document.lastModified)||Date.now();let nvVu=0;
+async function nouvelleVersion(){
+  if(Date.now()-nvVu<300000)return;nvVu=Date.now();
+  try{
+    const r=await fetch(location.pathname,{method:"HEAD",cache:"no-store"}),m=Date.parse(r.headers.get("last-modified")||"");
+    if(!r.ok||!m||m<=nvOuverture+2000||sessionStorage.getItem("carnet-maj")===String(m))return;
+    const el=document.activeElement,saisie=el&&/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)&&el.value;
+    if(saisie||saveTimer||FLS.busy||FLS.photos.length||(FLS.more&&FLS.more.busy)||FD.view){nvVu=0;return}
+    sessionStorage.setItem("carnet-maj",String(m));location.reload();
+  }catch(e){}
+}
+setInterval(()=>{if(!document.hidden)nouvelleVersion()},300000);
 })();
 </script>
 
