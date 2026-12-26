@@ -1235,6 +1235,8 @@ const plMine=s=>s.auto&&s.auto===plEx&&!s.done&&typeOf(s)===mode;
 const PRIO_NEXT={"":"v",v:"o",o:"r",r:""},PRIO_ORD={v:0,"":1,o:2,r:3},PRIO_RANK={"":0,v:1,o:2,r:3};
 function prioStore(){if(!state.planif)state.planif={};const p=state.planif.__prio;if(!p||typeof p!=="object")state.planif.__prio={m:{},c:{}};const q=state.planif.__prio;q.m=q.m||{};q.c=q.c||{};return q}
 function prioOf(c){const p=prioStore();if(p.c[c.id])return p.c[c.id];let best="";for(const m of c.subjects||[]){const x=p.m[norm(m)]||"";if(PRIO_RANK[x]>PRIO_RANK[best])best=x}return best}
+/* fréquence aux annales EDN (enregistrée dans le carnet) : à couleur égale, les items les plus tombés passent le plus tard possible */
+function freqOf(c){const f=prioStore().f;return f&&+f[c.id]||0}
 function plSubjects(){const e=examOf(plEx);const L=e?e.subjects.slice():subjects().map(norm);const seen=new Set(),out=[];
   for(const n of L){if(seen.has(n))continue;seen.add(n);const c=state.courses.find(c=>(c.subjects||[]).some(m=>norm(m)===n));out.push({n,name:c?c.subjects.find(m=>norm(m)===n):n})}return out}
 function plPrioRender(){
@@ -1270,7 +1272,7 @@ function plCompute(cfg,auto){
   const n1=items.length;items=items.filter(c=>!vuCeTour(c,cfg));const vus=n1-items.length;
   if(auto)items=items.filter(c=>!cfg.off.includes(c.id));
   const already=items.filter(c=>planned.has(c.id)).length;
-  items=items.filter(c=>!planned.has(c.id)).sort((a,b)=>PRIO_ORD[prioOf(a)]-PRIO_ORD[prioOf(b)]||rank(a)-rank(b)||String(a.subjects[0]||"").localeCompare(String(b.subjects[0]||""),"fr")||firstNum(a.item)-firstNum(b.item)||a.name.localeCompare(b.name,"fr"));
+  items=items.filter(c=>!planned.has(c.id)).sort((a,b)=>PRIO_ORD[prioOf(a)]-PRIO_ORD[prioOf(b)]||freqOf(a)-freqOf(b)||rank(a)-rank(b)||String(a.subjects[0]||"").localeCompare(String(b.subjects[0]||""),"fr")||firstNum(a.item)-firstNum(b.item)||a.name.localeCompare(b.name,"fr"));
   /* on tient compte de ce qui est déjà prévu chaque jour pour équilibrer la charge */
   const load=days.map(k=>keep.filter(s=>s.date===k&&(!s.done||k===todayIso)&&typeOf(s)===mode).length);
   let R=items.length,ex=load.reduce((a,b)=>a+b,0),i0=0;const out=[];
