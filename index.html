@@ -981,15 +981,19 @@ const status=v=>v>=DONE_AT?"done":v>0?"mid":"todo";
 const label=c=>(c.item?"Item "+c.item+" · ":"")+c.name;
 
 /* ---------- persistance ---------- */
+let saveVite=null;
 function save(){
   try{localStorage.setItem("carnet-revisions",JSON.stringify(state));localStorage.setItem("carnet-attente","1")}catch(e){}
   if(!ref){$("saved").textContent=" · enregistré sur cet appareil";return}
   clearTimeout(saveTimer);$("saved").textContent=" · enregistrement…";
-  saveTimer=setTimeout(async()=>{
+  saveVite=async()=>{
+    clearTimeout(saveTimer);saveVite=null;
     try{await ref.set({courses:state.courses,sessions:state.sessions,lca:state.lca,events:state.events,fiches:state.fiches,flash:state.flash,imagerie:state.imagerie||{},errHide:state.errHide||{},errQr:state.errQr||{},planif:state.planif||{},photos:state.photos||{},updatedAt:new Date().toISOString()});if(!$("saved").textContent.includes("autre appareil"))$("saved").textContent=" · enregistré"}
     catch(e){$("saved").textContent=" · hors ligne, gardé sur cet appareil et envoyé plus tard"}
-    finally{saveTimer=null}
-  },800);
+    finally{if(!saveVite)saveTimer=null}
+  };
+  /* plusieurs changements à la suite = un seul envoi (chaque envoi compte dans le quota n8n) */
+  saveTimer=setTimeout(()=>saveVite&&saveVite(),8000);
 }
 function commit(){planRetire();render();if(!$("picker").hidden)renderDay();save()}
 
@@ -3602,9 +3606,10 @@ if(FAPP)$("cleForm").addEventListener("submit",()=>setTimeout(()=>{if(CLE)fdOpen
 if(!CLE){$("cleBox").hidden=false;$("saved").textContent=" · enregistré sur cet appareil"}
 else{ref=REF;sync(true)}
 if(!CLE)planJour();
-/* n8n compte chaque lecture dans son quota du mois : une toutes les 5 minutes suffit */
-setInterval(()=>{if(!document.hidden){jourSuivant();if(Date.now()-syncVu>=295000)sync(false)}},60000);
-document.addEventListener("visibilitychange",()=>{if(!document.hidden){jourSuivant();if(Date.now()-syncVu>=60000)sync(false);nouvelleVersion()}});
+/* n8n compte chaque lecture dans son quota du mois : à l'ouverture, au retour sur la page, puis toutes les 30 minutes */
+setInterval(()=>{if(!document.hidden){jourSuivant();if(Date.now()-syncVu>=1795000)sync(false)}},60000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden){jourSuivant();if(Date.now()-syncVu>=120000)sync(false);nouvelleVersion()}else if(saveVite)saveVite()});
+addEventListener("pagehide",()=>{if(saveVite)saveVite()});
 /* l'appli « Mes fiches » (et le carnet) restent souvent ouverts des jours : la page se recharge seule quand une nouvelle version est en ligne,
    sauf pendant une saisie, un enregistrement ou une génération */
 const nvOuverture=Date.parse(document.lastModified)||Date.now();let nvVu=0;
