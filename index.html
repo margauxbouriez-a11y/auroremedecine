@@ -81,6 +81,7 @@ header{display:flex;flex-wrap:wrap;gap:16px 32px;align-items:flex-end;justify-co
 .day:hover .addday,.addday:focus-visible{opacity:1}
 .sess{display:flex;align-items:center;gap:4px;font-size:.74rem;line-height:1.2;border-radius:5px;padding:3px 4px;background:var(--accent-soft);min-width:0;border-left:3px solid var(--c,var(--accent))}
 .sess.done{background:var(--done-soft)}
+.etoile{color:var(--mid);font-size:1.1em}
 .sess.done span{text-decoration:line-through;text-decoration-color:var(--done)}
 .sess span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sess input{margin:0;accent-color:var(--done);flex:none;width:14px;height:14px}
@@ -1105,6 +1106,8 @@ function chip(x,m,showLast){
     <span class="nm"><b>${esc(x.c.name)}</b>${x.c.redac?`<em style="display:block">Rédacteurs : ${esc(x.c.redac)}</em>`:""}<em>${showLast&&x.last?`révisé le ${fmt(x.last)} `:""}${others.length?`<span class="link" title="Item lié">aussi en ${esc(others.join(", "))}</span> `:""}${x.next?(x.next<todayIso?`<span class="late-t">en retard (${fmt(x.next)})</span>`:"prévu le "+fmt(x.next)):""}</em></span>
     ${scoreBadge(x,m)}${mode==="qcm"&&errsAll(x.c).length?`<span class="errb" role="button" tabindex="0" data-errs="${x.c.id}" title="Ouvrir le carnet d’erreurs">${errsOf(x.c).length?errsOf(x.c).length+" erreur"+(errsOf(x.c).length>1?"s":""):"erreurs masquées"}</span>`:""}${x.views?`<span class="count ${x.st}" title="Nombre de fois vu">×${x.views}</span>`:""}</button>`;
 }
+/* étoile d'une révision : cours déjà fait et qui tombe souvent, à relire vite */
+const ETOILE='<b class="etoile" title="Déjà fait : relecture rapide" aria-label="Déjà fait, relecture rapide">★</b> ';
 function renderCal(){
   $("month").textContent=view.toLocaleDateString("fr-FR",{month:"long",year:"numeric"});
   const start=new Date(view);const off=(start.getDay()+6)%7;start.setDate(1-off);
@@ -1121,7 +1124,7 @@ function renderCal(){
       ${ss.slice(0,4).map(s=>{const c=state.courses.find(c=>c.id===s.courseId);if(!c)return"";
         return `<label class="sess${s.done?" done":k<todayIso?" late":""}${swapSid===s.id?" swapsel":""}" data-sid="${s.id}"${s.done?"":' draggable="true"'} style="--c:${colorOf(c.subjects[0])}" title="${esc(label(c))} (${esc(c.subjects.join(", ")||"sans matière")})">
           <input type="checkbox" data-toggle="${s.id}" ${s.done?"checked":""} aria-label="Marquer ${esc(c.name)} comme fait">
-          <span>${c.item?esc(c.item)+" · ":""}${esc(c.name)}</span>${mode==="qcm"&&s.done?`<button class="score ${typeof s.score==="number"?scoreCls(s.score):"none"}" data-score="${s.id}" aria-label="Modifier le score">${typeof s.score==="number"?s.score+"%":"score ?"}</button>`:""}${swapBtn(s)}<button class="x" data-rm="${s.id}" aria-label="Retirer">×</button></label>`}).join("")}
+          <span>${s.etoile?ETOILE:""}${c.item?esc(c.item)+" · ":""}${esc(c.name)}</span>${mode==="qcm"&&s.done?`<button class="score ${typeof s.score==="number"?scoreCls(s.score):"none"}" data-score="${s.id}" aria-label="Modifier le score">${typeof s.score==="number"?s.score+"%":"score ?"}</button>`:""}${swapBtn(s)}<button class="x" data-rm="${s.id}" aria-label="Retirer">×</button></label>`}).join("")}
       ${ss.length>4?`<button class="more" data-add="${k}">+${ss.length-4} autres · ${ss.filter(s=>s.done).length}/${ss.length} faits</button>`:""}
     </div>`;
   }
@@ -1506,7 +1509,7 @@ function renderDay(){
   const ss=state.sessions.filter(s=>s.date===dayDate&&typeOf(s)===mode);
   const sw=swapSid&&state.sessions.find(s=>s.id===swapSid);
   $("dayList").innerHTML=(sw&&sw.date!==dayDate?`<button class="btn primary" type="button" id="swapHere">Déplacer « ${esc(swapName(sw))} » ici</button>`:"")+(ss.length?ss.map(s=>{const c=state.courses.find(c=>c.id===s.courseId);if(!c)return"";
-    return `<label class="ditem${s.done?" done":dayDate<todayIso?" late":""}${swapSid===s.id?" swapsel":""}" data-sid="${s.id}"${s.done?"":' draggable="true"'} style="--c:${colorOf(c.subjects[0])}"><input type="checkbox" data-toggle="${s.id}" ${s.done?"checked":""} aria-label="Fait"><span class="it">${esc(c.item||"—")}</span><span class="nm2">${esc(c.name)}</span>${mode==="qcm"&&s.done?`<button type="button" class="score ${typeof s.score==="number"?scoreCls(s.score):"none"}" data-score="${s.id}">${typeof s.score==="number"?s.score+"%":"score ?"}</button>`:""}${swapBtn(s)}<button type="button" class="x" data-rm="${s.id}" aria-label="Retirer">×</button></label>`}).join("")
+    return `<label class="ditem${s.done?" done":dayDate<todayIso?" late":""}${swapSid===s.id?" swapsel":""}" data-sid="${s.id}"${s.done?"":' draggable="true"'} style="--c:${colorOf(c.subjects[0])}"><input type="checkbox" data-toggle="${s.id}" ${s.done?"checked":""} aria-label="Fait"><span class="it">${esc(c.item||"—")}</span><span class="nm2">${s.etoile?ETOILE:""}${esc(c.name)}</span>${mode==="qcm"&&s.done?`<button type="button" class="score ${typeof s.score==="number"?scoreCls(s.score):"none"}" data-score="${s.id}">${typeof s.score==="number"?s.score+"%":"score ?"}</button>`:""}${swapBtn(s)}<button type="button" class="x" data-rm="${s.id}" aria-label="Retirer">×</button></label>`}).join("")
     :'<div class="empty">Rien de prévu ce jour. Ajoute une matière ci-dessous.</div>');
   const evs=evOf(dayDate);
   $("evList").innerHTML=evs.length?evs.map(v=>`<div class="ditem evi ${v.kind}"><span class="nm2">${esc(evLabel(v))}</span><button type="button" class="x" data-evrm="${v.id}" aria-label="Supprimer l'évènement">×</button></div>`).join(""):'<div class="empty">Aucun RDV ni garde ce jour.</div>';
