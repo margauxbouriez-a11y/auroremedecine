@@ -982,12 +982,12 @@ const label=c=>(c.item?"Item "+c.item+" · ":"")+c.name;
 
 /* ---------- persistance ---------- */
 function save(){
-  try{localStorage.setItem("carnet-revisions",JSON.stringify(state))}catch(e){}
+  try{localStorage.setItem("carnet-revisions",JSON.stringify(state));localStorage.setItem("carnet-attente","1")}catch(e){}
   if(!ref){$("saved").textContent=" · enregistré sur cet appareil";return}
   clearTimeout(saveTimer);$("saved").textContent=" · enregistrement…";
   saveTimer=setTimeout(async()=>{
     try{await ref.set({courses:state.courses,sessions:state.sessions,lca:state.lca,events:state.events,fiches:state.fiches,flash:state.flash,imagerie:state.imagerie||{},errHide:state.errHide||{},errQr:state.errQr||{},planif:state.planif||{},photos:state.photos||{},updatedAt:new Date().toISOString()});if(!$("saved").textContent.includes("autre appareil"))$("saved").textContent=" · enregistré"}
-    catch(e){$("saved").textContent=" · échec de l'enregistrement, réessaie"}
+    catch(e){$("saved").textContent=" · hors ligne, gardé sur cet appareil et envoyé plus tard"}
     finally{saveTimer=null}
   },800);
 }
@@ -3536,6 +3536,7 @@ const V={state:0,edn:0,lca:0};
 let CLE=null;
 try{const m=location.hash.match(/k=([\w-]+)/);if(m){localStorage.setItem("carnet-cle",m[1]);if(!FAPP)history.replaceState(null,"",location.pathname+location.search)}CLE=localStorage.getItem("carnet-cle")}catch(e){}
 try{Object.assign(V,JSON.parse(localStorage.getItem("carnet-versions")||"{}"))}catch(e){}
+const enAttente=()=>{try{return localStorage.getItem("carnet-attente")==="1"}catch(e){return false}},attenteFinie=()=>{try{localStorage.removeItem("carnet-attente")}catch(e){}};
 const keepV=()=>{try{localStorage.setItem("carnet-versions",JSON.stringify(V))}catch(e){}};
 function telecharger(name,blob){const u=URL.createObjectURL(blob),a=document.createElement("a");a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000)}
 async function api(body){
@@ -3550,8 +3551,19 @@ function alertes(){
 function appliquer(docs){
   if(docs.edn&&!docs.edn.inchange&&docs.edn.data){E=docs.edn.data;V.edn=docs.edn.version;try{localStorage.setItem("carnet-edn",JSON.stringify(E))}catch(e){}}
   if(docs.lca&&!docs.lca.inchange&&docs.lca.data){LCA=docs.lca.data;V.lca=docs.lca.version;try{localStorage.setItem("carnet-lca",JSON.stringify(LCA))}catch(e){}}
-  if(docs.state&&!docs.state.inchange&&docs.state.data&&!saveTimer&&!FLS.busy&&!(FLS.more&&FLS.more.busy)){setState(docs.state.data);V.state=docs.state.version}
+  let renvoi=false;
+  if(docs.state&&!saveTimer&&!FLS.busy&&!(FLS.more&&FLS.more.busy)){
+    if(docs.state.inchange)renvoi=enAttente();
+    else if(docs.state.data){
+      /* même version que la dernière reçue : ce qui diffère ici a été fait hors ligne, on le garde et on le renvoie */
+      const local=docs.state.version===V.state&&state.courses.length?JSON.parse(JSON.stringify(state)):null;
+      setState(docs.state.data);V.state=docs.state.version;
+      if(local){const recu=JSON.stringify(state);setState(local);renvoi=JSON.stringify(state)!==recu}
+      if(!renvoi)attenteFinie();
+    }
+  }
   keepV();render();if(!$("picker").hidden)renderDay();alertes();
+  if(renvoi){ref=REF;save()}
 }
 /* première ouverture : copie chiffrée du carnet Claude, envoyée une seule fois vers n8n */
 async function importer(){
@@ -3563,9 +3575,9 @@ async function importer(){
     const res=await api({action:"import",docs});return !!res.ok;
   }catch(e){return false}
 }
-let syncing=false;
+let syncing=false,syncVu=0;
 async function sync(first){
-  if(!CLE||syncing)return;syncing=true;
+  if(!CLE||syncing)return;syncing=true;syncVu=Date.now();
   try{
     let r=await api({action:"get",versions:first?{}:V});
     if(!r.ok&&r.erreur==="cle"){try{localStorage.removeItem("carnet-cle")}catch(e){}CLE=null;ref=null;$("cleBox").hidden=false;$("saved").textContent=" · clé incorrecte";return}
@@ -3579,8 +3591,8 @@ async function sync(first){
 }
 const REF={set:async(data)=>{
   const r=await api({action:"save",version:V.state,data});
-  if(r.ok){V.state=r.version;keepV();return}
-  if(r.conflit&&r.state){setState(r.state.data);V.state=r.state.version;keepV();render();$("saved").textContent=" · rechargé (modifié sur un autre appareil)";toast("Ton carnet avait été modifié sur un autre appareil : la dernière version est rechargée.");return}
+  if(r.ok){V.state=r.version;keepV();attenteFinie();return}
+  if(r.conflit&&r.state){try{localStorage.setItem("carnet-secours",JSON.stringify(data))}catch(e){}attenteFinie();setState(r.state.data);V.state=r.state.version;keepV();render();$("saved").textContent=" · rechargé (modifié sur un autre appareil)";toast("Ton carnet avait été modifié sur un autre appareil : la dernière version est rechargée.");return}
   throw new Error(r.erreur||"échec");
 }};
 $("cleForm").onsubmit=e=>{e.preventDefault();const v=$("cleIn").value.trim();if(!v)return;CLE=v;try{localStorage.setItem("carnet-cle",v)}catch(e){}$("cleBox").hidden=true;sync(true)};
@@ -3590,8 +3602,9 @@ if(FAPP)$("cleForm").addEventListener("submit",()=>setTimeout(()=>{if(CLE)fdOpen
 if(!CLE){$("cleBox").hidden=false;$("saved").textContent=" · enregistré sur cet appareil"}
 else{ref=REF;sync(true)}
 if(!CLE)planJour();
-setInterval(()=>{if(!document.hidden){jourSuivant();sync(false)}},60000);
-document.addEventListener("visibilitychange",()=>{if(!document.hidden){jourSuivant();sync(false);nouvelleVersion()}});
+/* n8n compte chaque lecture dans son quota du mois : une toutes les 5 minutes suffit */
+setInterval(()=>{if(!document.hidden){jourSuivant();if(Date.now()-syncVu>=295000)sync(false)}},60000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden){jourSuivant();if(Date.now()-syncVu>=60000)sync(false);nouvelleVersion()}});
 /* l'appli « Mes fiches » (et le carnet) restent souvent ouverts des jours : la page se recharge seule quand une nouvelle version est en ligne,
    sauf pendant une saisie, un enregistrement ou une génération */
 const nvOuverture=Date.parse(document.lastModified)||Date.now();let nvVu=0;

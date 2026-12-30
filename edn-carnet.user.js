@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Carnet de révisions — erreurs EDN
 // @namespace    https://margauxbouriez-a11y.github.io/auroremedecine/
-// @version      1.5.0
+// @version      1.6.0
 // @description  Sur EDN.fr et Hypocampus : après chaque réponse, te demande si tu la mets dans ton carnet d'erreurs, avec un commentaire.
 // @match        https://www.edn.fr/*
 // @match        https://edn.fr/*
@@ -58,6 +58,33 @@
       const r = await fetch(N8N, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: data });
       return r.json();
     }
+  }
+  /* ---------- carnet injoignable : les choix sont gardés sur l'ordinateur et envoyés plus tard ---------- */
+  let enAttente = 0, envoiEnCours = false;
+  const cleDe = (e) => String(e.qid) + '|' + String(e.url || '');
+  const lireAttente = async () => { const v = await getV('attente', []); return Array.isArray(v) ? v : []; };
+  let verrou = Promise.resolve();
+  const majAttente = (f) => (verrou = verrou.catch(() => {}).then(async () => { const L = f(await lireAttente()); await setV('attente', L); enAttente = L.length; }));
+  const garderPourPlusTard = (body) => majAttente((L) => L.filter(x => cleDe(x.erreur) !== cleDe(body.erreur)).concat([body]));
+  /* vrai = le carnet a répondu (oui ou refus de la clé) ; sinon la demande est mise de côté */
+  async function envoyer(body) {
+    let rep = null; try { rep = await n8n(body); } catch (e) {}
+    if (rep && (rep.ok || rep.erreur)) return rep;
+    await garderPourPlusTard(body);
+    return { ok: true, garde: true };
+  }
+  async function viderAttente() {
+    if (envoiEnCours || !CFG.cle) return;
+    envoiEnCours = true;
+    try {
+      const L = await lireAttente(); enAttente = L.length; let n = 0;
+      for (const b of L) {
+        let rep = null; try { rep = await n8n(b); } catch (e) {}
+        if (!rep || (!rep.ok && rep.erreur !== 'question')) break; /* toujours injoignable : on réessaiera */
+        const s = JSON.stringify(b); await majAttente((M) => M.filter(x => JSON.stringify(x) !== s)); if (b.action === 'ajouter' && rep.ok) n++;
+      }
+      if (n) { msg = n + ' erreur' + (n > 1 ? 's' : '') + ' gardée' + (n > 1 ? 's' : '') + ' sur cet ordinateur ' + (n > 1 ? 'ont été envoyées' : 'a été envoyée') + ' au carnet.'; if (!racine.querySelector('#com')) dessiner(); }
+    } finally { envoiEnCours = false; }
   }
   function jeton() {
     let v = localStorage.getItem('ECNIV2_AUTH_token');
@@ -310,8 +337,10 @@
     return serieEnCours();
   }
 
+  let carnetOk = false;
   async function chargerDecisions() {
-    try { const r = await n8n({ action: 'etat' }); if (r && r.ok) { (r.ajoutees || []).forEach(k => decides.add(k)); (r.ignorees || []).forEach(k => decides.add(k)); return true; } if (r && r.erreur === 'cle') { msg = 'Clé du carnet refusée : vérifie-la dans les réglages.'; reglages = true; } }
+    (await lireAttente()).forEach(x => decides.add(cleDe(x.erreur)));
+    try { const r = await n8n({ action: 'etat' }); if (r && r.ok) { (r.ajoutees || []).forEach(k => decides.add(k)); (r.ignorees || []).forEach(k => decides.add(k)); carnetOk = true; return true; } if (r && r.erreur === 'cle') { msg = 'Clé du carnet refusée : vérifie-la dans les réglages.'; reglages = true; } }
     catch (e) { msg = 'Carnet injoignable pour l\'instant.'; }
     return false;
   }
@@ -325,7 +354,7 @@
     file = garder;
     for (const r of partir) {
       decides.add(r.cle);
-      n8n({ action: 'ignorer', erreur: Object.assign({}, r.erreur, { com: '' }) }).catch(() => {});
+      envoyer({ action: 'ignorer', erreur: Object.assign({}, r.erreur, { com: '' }) }).catch(() => {});
     }
     if (!garder.length) brouillon = '';
     msg = partir.length + ' question' + (partir.length > 1 ? 's' : '') + ' sans réponse passée' + (partir.length > 1 ? 's' : '') + ' en « Non ».';
@@ -383,10 +412,10 @@
     if (action === 'plustard') { r.garder = true; file.push(file.shift()); brouillon = ''; dessiner(); return; }
     occupe = true; brouillon = com; dessiner();
     try {
-      const rep = await n8n({ action: action === 'oui' ? 'ajouter' : 'ignorer', erreur: Object.assign({}, r.erreur, { com: com.trim() }) });
+      const rep = await envoyer({ action: action === 'oui' ? 'ajouter' : 'ignorer', erreur: Object.assign({}, r.erreur, { com: com.trim() }) });
       if (rep && rep.ok) {
         decides.add(r.cle); file.shift(); brouillon = '';
-        msg = action === 'oui' ? 'Ajoutée à ton carnet d\'erreurs.' : 'D\'accord, elle ne sera pas ajoutée.';
+        msg = action === 'oui' ? (rep.garde ? 'Gardée sur cet ordinateur : elle partira dans ton carnet dès qu\'il répondra.' : 'Ajoutée à ton carnet d\'erreurs.') : 'D\'accord, elle ne sera pas ajoutée.';
         if (!file.length) setTimeout(() => { if (!file.length) { ouvert = false; msg = ''; dessiner(); } }, 2500);
       } else msg = rep && rep.erreur === 'cle' ? 'Clé du carnet refusée : vérifie-la dans les réglages.' : 'Pas enregistré, réessaie.';
     } catch (e) { msg = 'Carnet injoignable, réessaie dans un instant.'; }
@@ -451,7 +480,7 @@
     }
     racine.innerHTML = `<style>${CSS}</style><div class="card" role="dialog" aria-label="Carnet d'erreurs">
       <div class="hd"><h3>Carnet d'erreurs</h3>${CFG.cle && !reglages ? '<button class="lien" id="regl">Réglages</button>' : ''}<button class="x" id="fermer" title="Réduire">–</button></div>
-      ${corps}${msg ? `<div class="msg${/refusée|injoignable|réessaie|Pas enregistré/.test(msg) ? ' e' : ''}">${esc(msg)}</div>` : ''}</div>`;
+      ${corps}${enAttente ? `<div class="meta">${enAttente} choix gardé${enAttente > 1 ? 's' : ''} sur cet ordinateur, en attente du carnet.</div>` : ''}${msg ? `<div class="msg${/refusée|injoignable|réessaie|Pas enregistré/.test(msg) ? ' e' : ''}">${esc(msg)}</div>` : ''}</div>`;
     const on = (id, f) => { const el = racine.getElementById(id); if (el) el.onclick = f; };
     const ta = racine.getElementById('com'); if (ta) ta.oninput = () => { brouillon = ta.value; };
     on('fermer', () => { ouvert = false; dessiner(); });
@@ -470,7 +499,8 @@
     CFG.cle = await getV('cle', ''); CFG.aussiJustes = await getV('aussiJustes', true);
     if (CFG.cle) await chargerDecisions();
     sid = HYPO ? null : await sessionDeLaPage(); if (!CFG.cle) ouvert = true;
-    dessiner(); sonder();
+    dessiner(); sonder(); if (carnetOk) viderAttente(); else enAttente = (await lireAttente()).length;
+    setInterval(() => { if (enAttente) viderAttente(); }, 600000);
     setInterval(sonder, HYPO ? 2500 : POLL);
     if (!HYPO) setInterval(() => sonderEcran(false), 1500);
     let derniere = location.href;
